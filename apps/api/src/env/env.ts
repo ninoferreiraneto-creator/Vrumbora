@@ -33,6 +33,21 @@ const EnvSchema = z
     OTP_MAX_SENDS_PER_HOUR: z.coerce.number().int().min(1).default(5),
     OTP_DEFAULT_PROVIDER: z.string().default('console'),
 
+    // S3-compatible object storage (AWS S3 in production; any S3 API locally).
+    // Access keys are optional: on AWS the task's IAM role is used instead.
+    S3_ENDPOINT: z.url().optional(),
+    S3_PUBLIC_ENDPOINT: z.url().optional(),
+    S3_REGION: z.string().default('us-east-1'),
+    S3_BUCKET_KYC: z.string().default('vrumbora-kyc'),
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+    S3_FORCE_PATH_STYLE: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    S3_SSE: z.enum(['none', 'AES256', 'aws:kms']).default('none'),
+    KYC_MAX_UPLOAD_BYTES: z.coerce.number().int().min(100_000).default(10 * 1024 * 1024),
+
     DATA_ENCRYPTION_KEY_B64: z
       .string()
       .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64-encoded'),
@@ -50,7 +65,9 @@ const EnvSchema = z
 export type Env = z.infer<typeof EnvSchema>;
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const parsed = EnvSchema.safeParse(source);
+  // Treat `KEY=` (empty) as unset so optional values can be left blank in .env files.
+  const cleaned = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''));
+  const parsed = EnvSchema.safeParse(cleaned);
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
     throw new Error(`Invalid environment configuration:\n${lines.join('\n')}`);

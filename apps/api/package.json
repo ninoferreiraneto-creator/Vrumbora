@@ -16,6 +16,8 @@
     "db:seed": "tsx --env-file-if-exists=.env src/infrastructure/database/seed.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1187.0",
+    "@aws-sdk/s3-request-presigner": "^3.1187.0",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
@@ -47,6 +49,7 @@
     "@types/supertest": "^7.2.1",
     "drizzle-kit": "^0.31.11",
     "oxlint": "^1.97.0",
+    "s3rver": "^3.7.1",
     "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",

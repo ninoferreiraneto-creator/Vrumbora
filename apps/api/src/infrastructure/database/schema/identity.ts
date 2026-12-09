@@ -141,7 +141,7 @@ export const passengerProfiles = pgTable('passenger_profiles', {
   updatedAt: updatedAt(),
 });
 
-/** Phase 2 keeps only what mode-gating needs; KYC fields arrive in Phase 3. */
+/** Driver application + approval state. Documents/vehicles live in schema/kyc.ts. */
 export const driverProfiles = pgTable(
   'driver_profiles',
   {
@@ -154,9 +154,14 @@ export const driverProfiles = pgTable(
       .notNull()
       .references(() => cities.id),
     status: text('status').notNull().default('DRAFT'),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     approvedByAdminId: uuid('approved_by_admin_id'),
+    /** Last admin decision note shown to the applicant (changes requested / rejection). */
+    decisionReason: text('decision_reason'),
     suspensionReason: text('suspension_reason'),
+    /** FK to vehicles(id) is added in SQL (avoids a circular schema import). */
+    activeVehicleId: uuid('active_vehicle_id'),
     acceptsFavorites: boolean('accepts_favorites').notNull().default(true),
     acceptsSharedFavorites: boolean('accepts_shared_favorites').notNull().default(false),
     createdAt: createdAt(),

@@ -12,7 +12,8 @@ export interface RealtimeEnvelope<T extends keyof ServerEvents = keyof ServerEve
 /** Server → client events available in Phase 2. Extended in later phases. */
 export interface ServerEvents {
   'session.mode_changed': { mode: AppMode };
-  'driver.approval_updated': { status: DriverStatus; reason?: string };
+  'driver.approval_updated': { status: DriverStatus; reason?: string | null };
+  'driver.document_reviewed': { documentId: string; status: 'APPROVED' | 'REJECTED'; reason?: string | null };
   'session.revoked': { reason: string };
 }
 

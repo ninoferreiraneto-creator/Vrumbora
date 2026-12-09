@@ -19,6 +19,8 @@ import {
   driverProfiles,
   userRoles,
   users,
+  vehicleCategories,
+  vehicles,
 } from '../../src/infrastructure/database/schema/index.js';
 import { OTP_PROVIDERS, type OtpProvider } from '../../src/modules/auth/index.js';
 import { buildTestEnv } from './test-env.js';
@@ -100,15 +102,40 @@ export async function login(
 }
 
 /** Simulates what Phase 3's admin approval will do: driver profile + DRIVER role. */
+/** Shortcut to an approved driver with an approved vehicle (bypasses the KYC flow). */
 export async function makeApprovedDriver(ctx: TestContext, userId: string): Promise<string> {
-  const [city] = await ctx.db.select({ id: cities.id }).from(cities).limit(1);
-  const [profile] = await ctx.db
-    .insert(driverProfiles)
-    .values({ userId, cityId: city!.id, status: 'APPROVED', approvedAt: new Date() })
-    .returning({ id: driverProfiles.id });
-  await ctx.db.insert(userRoles).values({ userId, roleCode: 'DRIVER' });
-  await ctx.redis.del(`driver:status:${userId}`);
-  return profile!.id;
+  const [city] = await ctx.db
+    .select({ id: cities.id, countryId: cities.countryId })
+    .from(cities)
+    .limit(1);
+  const [category] = await ctx.db.select({ id: vehicleCategories.id }).from(vehicleCategories).limit(1);
+  return ctx.db.transaction(async (tx) => {
+    const [profile] = await tx
+      .insert(driverProfiles)
+      .values({ userId, cityId: city!.id, status: 'DRAFT' })
+      .returning({ id: driverProfiles.id });
+    const [vehicle] = await tx
+      .insert(vehicles)
+      .values({
+        driverProfileId: profile!.id,
+        vehicleCategoryId: category!.id,
+        make: 'Toyota',
+        model: 'Corolla',
+        year: 2020,
+        color: 'White',
+        plateNumber: `T${userId.replace(/-/g, '').slice(-10).toUpperCase()}`,
+        plateCountryId: city!.countryId,
+        status: 'APPROVED',
+      })
+      .returning({ id: vehicles.id });
+    await tx
+      .update(driverProfiles)
+      .set({ status: 'APPROVED', approvedAt: new Date(), activeVehicleId: vehicle!.id })
+      .where(eq(driverProfiles.id, profile!.id));
+    await tx.insert(userRoles).values({ userId, roleCode: 'DRIVER' });
+    await ctx.redis.del(`driver:status:${userId}`);
+    return profile!.id;
+  });
 }
 
 export async function setDriverStatus(ctx: TestContext, userId: string, status: string) {

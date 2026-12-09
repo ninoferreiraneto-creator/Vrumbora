@@ -8,6 +8,7 @@ import { DatabaseModule } from './infrastructure/database/database.module.js';
 import type { Redis } from 'ioredis';
 import { REDIS, RedisModule } from './infrastructure/redis/redis.module.js';
 import { RedisThrottlerStorage } from './infrastructure/redis/redis-throttler.storage.js';
+import { StorageModule } from './infrastructure/storage/object-storage.js';
 import { AdminModule } from './modules/admin/index.js';
 import { AuthGuard, AuthModule } from './modules/auth/index.js';
 import { GeoConfigModule } from './modules/config/index.js';
@@ -26,6 +27,7 @@ export class AppModule {
         CommonModule,
         DatabaseModule,
         RedisModule,
+        StorageModule,
         ThrottlerModule.forRootAsync({
           inject: [REDIS],
           useFactory: (redis: Redis) => ({

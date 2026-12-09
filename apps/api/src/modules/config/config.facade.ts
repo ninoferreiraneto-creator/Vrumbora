@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { BootstrapResponse, CityDto, CountryDto } from '@vrumbora/contracts';
+import type { BootstrapResponse, CityDto, CountryDto, ServedCityDto } from '@vrumbora/contracts';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import { ENV, type Env } from '../../env/env.js';
@@ -113,6 +113,27 @@ export class ConfigFacade {
         audioRecordingAllowed: country.audioRecordingAllowed,
       },
     };
+  }
+
+  /** Cities currently open for business (public: drivers pick one when applying). */
+  async listServedCities(): Promise<ServedCityDto[]> {
+    return this.db
+      .select({ id: cities.id, countryIso2: countries.iso2, name: cities.name })
+      .from(cities)
+      .innerJoin(countries, eq(countries.id, cities.countryId))
+      .where(and(eq(cities.status, 'ACTIVE'), eq(countries.status, 'ACTIVE')))
+      .orderBy(countries.iso2, sql`${cities.name}->>'en'`);
+  }
+
+  /** A city with its country, or null when either is not ACTIVE. */
+  async getServedCity(cityId: string): Promise<{ id: string; countryId: string; countryIso2: string } | null> {
+    const [row] = await this.db
+      .select({ id: cities.id, countryId: cities.countryId, countryIso2: countries.iso2 })
+      .from(cities)
+      .innerJoin(countries, eq(countries.id, cities.countryId))
+      .where(and(eq(cities.id, cityId), eq(cities.status, 'ACTIVE'), eq(countries.status, 'ACTIVE')))
+      .limit(1);
+    return row ?? null;
   }
 
   /** Admin listing; `scopeCountryIds` empty = all countries (SUPER_ADMIN). */

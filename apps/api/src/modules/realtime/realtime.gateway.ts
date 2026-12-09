@@ -46,6 +46,12 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
       }
       this.logger.debug(`mode_changed user=${userId} mode=${mode}`);
     });
+    this.events.subscribe('driver.status_changed', ({ userId, status, reason }) => {
+      this.emitToUser(userId, 'driver.approval_updated', { status, reason: reason ?? null });
+    });
+    this.events.subscribe('driver.document_reviewed', ({ userId, documentId, status, reason }) => {
+      this.emitToUser(userId, 'driver.document_reviewed', { documentId, status, reason: reason ?? null });
+    });
     this.events.subscribe('user.session_revoked', ({ sessionId, reason }) => {
       this.emitToSession(sessionId, 'session.revoked', { reason });
       this.server.in(sessionRoom(sessionId)).disconnectSockets(true);

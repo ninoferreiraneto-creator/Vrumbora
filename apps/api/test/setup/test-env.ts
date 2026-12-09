@@ -1,3 +1,4 @@
+import { inject } from 'vitest';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { loadEnv, type Env } from '../../src/env/env.js';
 
@@ -18,6 +19,14 @@ export function buildTestEnv(overrides: Record<string, string> = {}): Env {
     OTP_HMAC_SECRET: randomBytes(32).toString('base64url'),
     DATA_ENCRYPTION_KEY_B64: randomBytes(32).toString('base64'),
     OTP_DEFAULT_PROVIDER: 'capture',
+    S3_ENDPOINT: inject('s3Endpoint'),
+    S3_REGION: 'us-east-1',
+    S3_BUCKET_KYC: 'vrumbora-kyc-test',
+    S3_ACCESS_KEY_ID: 'S3RVER',
+    S3_SECRET_ACCESS_KEY: 'S3RVER',
+    S3_FORCE_PATH_STYLE: 'true',
+    S3_SSE: 'none',
+    KYC_MAX_UPLOAD_BYTES: String(2 * 1024 * 1024),
     ...overrides,
   });
 }

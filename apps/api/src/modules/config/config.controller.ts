@@ -1,5 +1,10 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { BootstrapQuerySchema, type BootstrapQuery, type BootstrapResponse } from '@vrumbora/contracts';
+import {
+  BootstrapQuerySchema,
+  type BootstrapQuery,
+  type BootstrapResponse,
+  type ServedCityDto,
+} from '@vrumbora/contracts';
 import { Public } from '../../common/auth/auth-context.js';
 import { ZodPipe } from '../../common/validation/zod.pipe.js';
 import { ConfigFacade } from './config.facade.js';
@@ -13,5 +18,11 @@ export class ConfigController {
   @Get('bootstrap')
   bootstrap(@Query(new ZodPipe(BootstrapQuerySchema)) q: BootstrapQuery): Promise<BootstrapResponse> {
     return this.config.bootstrap(q.lat, q.lng);
+  }
+
+  @Public()
+  @Get('cities')
+  cities(): Promise<ServedCityDto[]> {
+    return this.config.listServedCities();
   }
 }

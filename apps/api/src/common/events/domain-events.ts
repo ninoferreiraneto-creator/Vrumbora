@@ -10,7 +10,19 @@ import type { AppMode, DriverStatus } from '@vrumbora/contracts';
 export interface DomainEvents {
   'user.mode_changed': { userId: string; sessionId: string; mode: AppMode };
   'user.session_revoked': { userId: string; sessionId: string; reason: string };
-  'driver.status_changed': { userId: string; driverProfileId: string; status: DriverStatus };
+  'driver.status_changed': {
+    userId: string;
+    driverProfileId: string;
+    status: DriverStatus;
+    /** Note shown to the driver (changes requested, rejection, suspension). */
+    reason?: string | null;
+  };
+  'driver.document_reviewed': {
+    userId: string;
+    documentId: string;
+    status: 'APPROVED' | 'REJECTED';
+    reason?: string | null;
+  };
 }
 
 @Injectable()

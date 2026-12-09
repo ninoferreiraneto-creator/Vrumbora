@@ -2,7 +2,6 @@ import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
   AdminLoginSchema,
-  AdminRole,
   type AdminLoginDto,
   type AdminLoginResponse,
   type AdminMeResponse,
@@ -17,19 +16,7 @@ import {
 import { ZodPipe } from '../../common/validation/zod.pipe.js';
 import { ConfigFacade } from '../config/index.js';
 import { AdminAuthService } from './admin-auth.service.js';
-
-/**
- * SUPER_ADMIN sees everything. Other admins see only their assigned countries; an empty
- * country scope means nothing (deny by default). An empty city scope means every city
- * within the assigned countries.
- */
-function scopeOf(admin: AdminPrincipal) {
-  if (admin.role === AdminRole.SUPER_ADMIN) return { countries: null, cities: null };
-  return {
-    countries: admin.scopeCountryIds,
-    cities: admin.scopeCityIds.length === 0 ? null : admin.scopeCityIds,
-  };
-}
+import { scopeOf } from './admin-scope.js';
 
 @Controller('admin')
 export class AdminController {

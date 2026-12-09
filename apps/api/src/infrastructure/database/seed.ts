@@ -6,7 +6,7 @@
  *  - First SUPER_ADMIN from ADMIN_SEED_EMAIL / ADMIN_SEED_PASSWORD (never hardcoded).
  */
 import { hash } from '@node-rs/argon2';
-import { sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,15 @@ import { uuidv7 } from 'uuidv7';
 import { encrypt } from '../../common/crypto/crypto.js';
 import { generateTotpSecret, otpauthUri } from '../../common/crypto/totp.js';
 import { createDatabase, type Database } from './database.module.js';
-import { adminUsers, cities, countries, currencies } from './schema/index.js';
+import {
+  adminUsers,
+  cities,
+  cityVehicleCategories,
+  countries,
+  currencies,
+  documentTypes,
+  vehicleCategories,
+} from './schema/index.js';
 
 export const SEED_CURRENCIES = [
   { code: 'AOA', minorUnit: 2, symbol: 'Kz' },
@@ -62,6 +70,47 @@ export async function seedReferenceData(db: Database): Promise<void> {
   }
 }
 
+/**
+ * Launch-market KYC requirements and enabled categories. Every country defines its own
+ * list in the admin; nothing in code depends on these codes or names.
+ */
+export async function seedLaunchMarketKyc(db: Database): Promise<void> {
+  const [ao] = await db.select({ id: countries.id }).from(countries).where(eq(countries.iso2, 'AO'));
+  if (!ao) return;
+  const docs = [
+    { code: 'PROFILE_PHOTO', appliesTo: 'DRIVER', requiresExpiry: false, sortOrder: 1,
+      name: { en: 'Profile photo', pt: 'Fotografia de perfil' } },
+    { code: 'NATIONAL_ID', appliesTo: 'DRIVER', requiresExpiry: true, sortOrder: 2,
+      name: { en: 'National ID card', pt: 'Bilhete de Identidade' } },
+    { code: 'DRIVER_LICENSE', appliesTo: 'DRIVER', requiresExpiry: true, sortOrder: 3,
+      name: { en: 'Driving licence', pt: 'Carta de condução' } },
+    { code: 'CRIMINAL_RECORD', appliesTo: 'DRIVER', requiresExpiry: true, sortOrder: 4,
+      name: { en: 'Criminal record certificate', pt: 'Registo criminal' } },
+    { code: 'VEHICLE_REGISTRATION', appliesTo: 'VEHICLE', requiresExpiry: false, sortOrder: 5,
+      name: { en: 'Vehicle registration', pt: 'Título de registo de propriedade' } },
+    { code: 'VEHICLE_INSURANCE', appliesTo: 'VEHICLE', requiresExpiry: true, sortOrder: 6,
+      name: { en: 'Vehicle insurance', pt: 'Seguro automóvel' } },
+  ];
+  await db
+    .insert(documentTypes)
+    .values(docs.map((d) => ({ ...d, countryId: ao.id, required: true })))
+    .onConflictDoNothing();
+
+  const [luanda] = await db
+    .select({ id: cities.id })
+    .from(cities)
+    .where(and(eq(cities.countryId, ao.id), sql`${cities.name}->>'en' = 'Luanda'`));
+  if (!luanda) return;
+  const cats = await db
+    .select({ id: vehicleCategories.id, code: vehicleCategories.code })
+    .from(vehicleCategories)
+    .where(inArray(vehicleCategories.code, ['ECONOMY', 'MOTO']));
+  await db
+    .insert(cityVehicleCategories)
+    .values(cats.map((c) => ({ cityId: luanda.id, vehicleCategoryId: c.id, sortOrder: c.code === 'ECONOMY' ? 1 : 2 })))
+    .onConflictDoNothing();
+}
+
 export async function seedSuperAdmin(
   db: Database,
   input: { email: string; password: string; encryptionKeyB64: string },
@@ -91,7 +140,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const { client, db } = createDatabase(url, 1);
   try {
     await seedReferenceData(db);
-    console.log('Reference data seeded (currencies, AO / Luanda).');
+    await seedLaunchMarketKyc(db);
+    console.log('Reference data seeded (currencies, AO / Luanda, KYC requirements).');
     const { ADMIN_SEED_EMAIL: email, ADMIN_SEED_PASSWORD: password, DATA_ENCRYPTION_KEY_B64: key } =
       process.env;
     if (email && password && key) {

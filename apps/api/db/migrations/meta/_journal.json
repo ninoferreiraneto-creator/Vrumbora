@@ -22,6 +22,20 @@
       "when": 1796833227224,
       "tag": "0002_integrity_and_reference_data",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796839097851,
+      "tag": "0003_driver_kyc",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796839098432,
+      "tag": "0004_driver_kyc_integrity",
+      "breakpoints": true
     }
   ]
 }
