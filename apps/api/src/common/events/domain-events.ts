@@ -1,0 +1,36 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { EventEmitter } from 'node:events';
+import type { AppMode, DriverStatus } from '@vrumbora/contracts';
+
+/**
+ * In-process domain events. Modules publish facts ("mode changed") without knowing
+ * who reacts, which keeps module dependencies one-directional.
+ * Events that must survive a crash will go through an outbox table (Phase 4+).
+ */
+export interface DomainEvents {
+  'user.mode_changed': { userId: string; sessionId: string; mode: AppMode };
+  'user.session_revoked': { userId: string; sessionId: string; reason: string };
+  'driver.status_changed': { userId: string; driverProfileId: string; status: DriverStatus };
+}
+
+@Injectable()
+export class DomainEventBus {
+  private readonly emitter = new EventEmitter();
+  private readonly logger = new Logger('DomainEvents');
+
+  publish<K extends keyof DomainEvents>(name: K, payload: DomainEvents[K]): void {
+    for (const listener of this.emitter.listeners(name)) {
+      // Listener failures must never break the publisher's request.
+      Promise.resolve()
+        .then(() => (listener as (p: DomainEvents[K]) => unknown)(payload))
+        .catch((err: unknown) => this.logger.error(`Listener for ${name} failed`, err as Error));
+    }
+  }
+
+  subscribe<K extends keyof DomainEvents>(
+    name: K,
+    listener: (payload: DomainEvents[K]) => void | Promise<void>,
+  ): void {
+    this.emitter.on(name, listener);
+  }
+}

@@ -1,0 +1,14 @@
+import { Tabs } from 'expo-router/js-tabs';
+import { useTranslation } from 'react-i18next';
+import { colors } from '../../components/ui';
+
+/** Passenger Mode navigation stack: completely separate from Driver Mode. */
+export default function PassengerLayout() {
+  const { t } = useTranslation();
+  return (
+    <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.brand }}>
+      <Tabs.Screen name="index" options={{ title: t('modes.passenger') }} />
+      <Tabs.Screen name="account" options={{ title: t('passenger.account') }} />
+    </Tabs>
+  );
+}
