@@ -52,6 +52,18 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
     this.events.subscribe('driver.document_reviewed', ({ userId, documentId, status, reason }) => {
       this.emitToUser(userId, 'driver.document_reviewed', { documentId, status, reason: reason ?? null });
     });
+    this.events.subscribe('ride.request.offered', ({ driverProfileId, request }) => {
+      this.emitToDriver(driverProfileId, 'ride.request.new', request);
+    });
+    this.events.subscribe('ride.request.withdrawn', ({ rideId, driverProfileIds, reason }) => {
+      for (const id of driverProfileIds) this.emitToDriver(id, 'ride.request.withdrawn', { rideId, reason });
+    });
+    this.events.subscribe('ride.status_changed', ({ rideId, status, at, userIds }) => {
+      for (const id of userIds) this.emitToUser(id, 'ride.status_changed', { rideId, status, at });
+    });
+    this.events.subscribe('ride.driver_location', ({ passengerUserId, ...data }) => {
+      this.emitToUser(passengerUserId, 'ride.driver_location', data);
+    });
     this.events.subscribe('user.session_revoked', ({ sessionId, reason }) => {
       this.emitToSession(sessionId, 'session.revoked', { reason });
       this.server.in(sessionRoom(sessionId)).disconnectSockets(true);
@@ -76,6 +88,11 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
 
   emitToUser<K extends keyof ServerEvents>(userId: string, type: K, data: ServerEvents[K]): void {
     this.server.to(userRoom(userId)).emit(type, envelope(type, data));
+  }
+
+  /** Driver rooms exist only for sockets in Driver Mode, so passengers never get ride requests. */
+  emitToDriver<K extends keyof ServerEvents>(driverProfileId: string, type: K, data: ServerEvents[K]): void {
+    this.server.to(driverRoom(driverProfileId)).emit(type, envelope(type, data));
   }
 
   emitToSession<K extends keyof ServerEvents>(sessionId: string, type: K, data: ServerEvents[K]): void {

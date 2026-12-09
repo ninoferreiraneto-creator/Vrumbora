@@ -103,12 +103,14 @@ export async function login(
 
 /** Simulates what Phase 3's admin approval will do: driver profile + DRIVER role. */
 /** Shortcut to an approved driver with an approved vehicle (bypasses the KYC flow). */
-export async function makeApprovedDriver(ctx: TestContext, userId: string): Promise<string> {
+export async function makeApprovedDriver(ctx: TestContext, userId: string, categoryId?: string): Promise<string> {
   const [city] = await ctx.db
     .select({ id: cities.id, countryId: cities.countryId })
     .from(cities)
     .limit(1);
-  const [category] = await ctx.db.select({ id: vehicleCategories.id }).from(vehicleCategories).limit(1);
+  const [category] = categoryId
+    ? [{ id: categoryId }]
+    : await ctx.db.select({ id: vehicleCategories.id }).from(vehicleCategories).limit(1);
   return ctx.db.transaction(async (tx) => {
     const [profile] = await tx
       .insert(driverProfiles)

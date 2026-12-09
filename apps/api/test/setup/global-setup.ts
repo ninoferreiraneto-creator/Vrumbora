@@ -8,7 +8,7 @@ import type { TestProject } from 'vitest/node';
 import postgres from 'postgres';
 import { runMigrations } from '../../src/infrastructure/database/migrate.js';
 import { createDatabase } from '../../src/infrastructure/database/database.module.js';
-import { seedLaunchMarketKyc, seedReferenceData } from '../../src/infrastructure/database/seed.js';
+import { seedDevPricing, seedLaunchMarketKyc, seedReferenceData } from '../../src/infrastructure/database/seed.js';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-env.js';
 
 /** Rebuilds the test database from migrations, exactly as production would be built. */
@@ -21,6 +21,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const { client, db } = createDatabase(TEST_DATABASE_URL, 1);
   await seedReferenceData(db);
   await seedLaunchMarketKyc(db);
+  await seedDevPricing(db);
   await client.end();
 
   const redis = new Redis(TEST_REDIS_URL);

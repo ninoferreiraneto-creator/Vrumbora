@@ -22,3 +22,7 @@ export const updatedAt = () =>
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date());
+
+export const geographyLineString = customType<{ data: string; driverData: string }>({
+  dataType: () => 'geography(LineString,4326)',
+});

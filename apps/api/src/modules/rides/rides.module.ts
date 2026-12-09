@@ -1,8 +1,22 @@
 import { Module } from '@nestjs/common';
+import { AdminModule } from '../admin/index.js';
+import { GeoConfigModule } from '../config/index.js';
+import { DriversModule } from '../drivers/index.js';
+import { LocationModule } from '../location/index.js';
+import { PricingModule } from '../pricing/index.js';
+import { AdminRidesController } from './admin-rides.controller.js';
+import { AdminRidesService } from './admin-rides.service.js';
+import { DispatchService } from './dispatch.service.js';
+import { DriverOpsService } from './driver-ops.service.js';
+import { DriverRidesController, RidesController } from './rides.controller.js';
 import { RidesFacade } from './rides.facade.js';
+import { RidesRepository } from './rides.repository.js';
+import { RidesService } from './rides.service.js';
 
 @Module({
-  providers: [RidesFacade],
-  exports: [RidesFacade],
+  imports: [GeoConfigModule, AdminModule, DriversModule, LocationModule, PricingModule],
+  controllers: [RidesController, DriverRidesController, AdminRidesController],
+  providers: [RidesFacade, RidesRepository, RidesService, DispatchService, DriverOpsService, AdminRidesService],
+  exports: [RidesFacade, DispatchService],
 })
 export class RidesModule {}

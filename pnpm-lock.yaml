@@ -96,6 +96,9 @@ importers:
       '@vrumbora/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@vrumbora/money':
+        specifier: workspace:*
+        version: link:../../packages/money
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(postgres@4.3.0)
