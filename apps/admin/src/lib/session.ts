@@ -19,9 +19,23 @@ export class AdminApiError extends Error {
   }
 }
 
+/** First valid locale of Accept-Language (ignores `;q=` weights, `*` and garbage). */
+export function parseAcceptLanguage(header: string | null | undefined): string {
+  for (const part of (header ?? '').split(',')) {
+    const tag = part.split(';')[0]?.trim();
+    if (!tag || tag === '*') continue;
+    try {
+      const [canonical] = Intl.getCanonicalLocales(tag);
+      if (canonical) return canonical;
+    } catch {
+      // not a valid BCP 47 tag: try the next one
+    }
+  }
+  return 'en';
+}
+
 export async function getLocale(): Promise<string> {
-  const h = await headers();
-  return h.get('accept-language')?.split(',')[0]?.trim() || 'en';
+  return parseAcceptLanguage((await headers()).get('accept-language'));
 }
 
 export async function t(key: string, params?: Record<string, string | number>): Promise<string> {

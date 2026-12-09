@@ -12,6 +12,7 @@ import {
 import { io, type Socket } from 'socket.io-client';
 import { api } from '../lib/api';
 import { API_URL } from '../lib/config';
+import { driverApplicationEvents } from '../lib/driver-events';
 
 type SessionState =
   | { status: 'loading' }
@@ -62,6 +63,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     socket.on('session.mode_changed', (_e: RealtimeEnvelope<'session.mode_changed'>) => {
       void refreshMe();
     });
+    // Approval or suspension changes which modes the server allows: reload `me`.
+    socket.on('driver.approval_updated', () => {
+      void refreshMe();
+      driverApplicationEvents.emit();
+    });
+    socket.on('driver.document_reviewed', () => driverApplicationEvents.emit());
     socket.on('session.revoked', () => {
       void api.clearTokens().then(signOutLocally);
     });

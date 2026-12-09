@@ -1,5 +1,12 @@
 import type {
+  AddVehicleDto,
   AuthTokensResponse,
+  DocumentUploadTicket,
+  DriverApplicationDto,
+  DriverDocumentDto,
+  RequestDocumentUploadDto,
+  ServedCityDto,
+  VehicleDto,
   BootstrapResponse,
   ErrorCode,
   MeResponse,
@@ -139,6 +146,59 @@ class ApiClient {
     this.accessToken = res.accessToken;
     return res;
   }
+  updateProfile(patch: { firstName?: string; lastName?: string }) {
+    return this.request<MeResponse>('PATCH', '/v1/me', patch);
+  }
+
+  // Driver application (KYC)
+  servedCities() {
+    return this.raw<ServedCityDto[]>('GET', '/v1/config/cities', undefined, false);
+  }
+  driverApplication() {
+    return this.request<DriverApplicationDto>('GET', '/v1/driver-application');
+  }
+  startDriverApplication(cityId: string) {
+    return this.request<DriverApplicationDto>('POST', '/v1/driver-application', { cityId });
+  }
+  addVehicle(dto: AddVehicleDto) {
+    return this.request<VehicleDto>('POST', '/v1/driver-application/vehicles', dto);
+  }
+  submitDriverApplication() {
+    return this.request<DriverApplicationDto>('POST', '/v1/driver-application/submit');
+  }
+
+  /**
+   * Uploads a KYC file: ask for a presigned URL, PUT the bytes straight to storage
+   * (never through our API), then ask the API to verify and register it.
+   */
+  async uploadDocument(input: {
+    documentTypeId: string;
+    vehicleId: string | null;
+    fileUri: string;
+    contentType: RequestDocumentUploadDto['contentType'];
+    expiresOn?: string;
+  }): Promise<DriverDocumentDto> {
+    const blob = await (await fetch(input.fileUri)).blob();
+    const ticket = await this.request<DocumentUploadTicket>('POST', '/v1/driver-application/documents/upload-url', {
+      documentTypeId: input.documentTypeId,
+      ...(input.vehicleId ? { vehicleId: input.vehicleId } : {}),
+      contentType: input.contentType,
+      sizeBytes: blob.size,
+    });
+    let put: Response;
+    try {
+      put = await fetch(ticket.upload.url, { method: 'PUT', headers: ticket.upload.headers, body: blob });
+    } catch {
+      throw new ApiError(0, 'NETWORK_ERROR');
+    }
+    if (!put.ok) throw new ApiError(put.status, 'UPLOAD_NOT_FOUND');
+    return this.request<DriverDocumentDto>(
+      'POST',
+      `/v1/driver-application/documents/${ticket.documentId}/complete`,
+      input.expiresOn ? { expiresOn: input.expiresOn } : {},
+    );
+  }
+
   async logout() {
     await this.request<void>('POST', '/v1/auth/logout').catch(() => undefined);
     await this.clearTokens();

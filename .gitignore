@@ -12,3 +12,4 @@ ios/
 android/
 *.pem
 *.log
+.s3-data/

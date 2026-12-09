@@ -11,7 +11,7 @@ Accessible, affordable, internationally scalable ride-hailing platform.
 | Integer money maths | TypeScript | `packages/money` |
 | Translations (en, pt) | TypeScript | `packages/i18n` |
 
-Architecture: [`docs/PHASE-1-ARCHITECTURE.md`](docs/PHASE-1-ARCHITECTURE.md) · What exists today: [`docs/PHASE-2-FOUNDATION.md`](docs/PHASE-2-FOUNDATION.md)
+Architecture: [`docs/PHASE-1-ARCHITECTURE.md`](docs/PHASE-1-ARCHITECTURE.md) · Foundation: [`docs/PHASE-2-FOUNDATION.md`](docs/PHASE-2-FOUNDATION.md) · Driver onboarding & KYC: [`docs/PHASE-3-DRIVER-KYC.md`](docs/PHASE-3-DRIVER-KYC.md)
 
 ## Quick start (local)
 
@@ -19,7 +19,7 @@ Requirements: Node 22+, pnpm 10 (`corepack enable`), Docker.
 
 ```bash
 pnpm install
-pnpm infra:up                               # PostGIS, Redis, MinIO, Mailpit
+pnpm infra:up                               # PostGIS, Redis, Mailpit
 node scripts/generate-dev-secrets.mjs       # writes apps/api/.env with fresh random keys
 pnpm build                                  # builds shared packages + apps
 
@@ -33,9 +33,13 @@ pnpm dev                                    # API on http://localhost:3000
 In other terminals:
 
 ```bash
+pnpm --filter @vrumbora/api dev:s3          # local S3 for KYC uploads on :9000 (files in apps/api/.s3-data)
 pnpm --filter @vrumbora/admin dev           # admin on http://localhost:3001 (set API_URL if not localhost:3000)
 cd apps/mobile && EXPO_PUBLIC_API_URL=http://<your-LAN-IP>:3000 pnpm start
 ```
+
+**Testing uploads from a phone:** set `S3_PUBLIC_ENDPOINT=http://<your-LAN-IP>:9000` in `apps/api/.env` so upload
+links point at an address the phone can reach.
 
 **Logging in on the app in development:** the dev-only `console` SMS provider prints the code in the API log
 (`[DEV ONLY] SMS to +2449…`). The API refuses to start with this provider when `NODE_ENV=production`.
@@ -47,7 +51,7 @@ cd apps/mobile && EXPO_PUBLIC_API_URL=http://<your-LAN-IP>:3000 pnpm start
 | `pnpm lint` | oxlint (API), ESLint (admin), type-lint (mobile) **and** the module-boundary check |
 | `pnpm typecheck` | TypeScript across every package |
 | `pnpm test` | unit tests |
-| `pnpm --filter @vrumbora/api test:e2e` | API end-to-end tests against real PostGIS + Redis (`TEST_DATABASE_URL`, `TEST_REDIS_URL`) |
+| `pnpm --filter @vrumbora/api test:e2e` | API end-to-end tests against real PostGIS + Redis (`TEST_DATABASE_URL`, `TEST_REDIS_URL`); an S3 server is started in-process |
 | `pnpm --filter @vrumbora/api db:generate` | create a migration after changing `apps/api/src/infrastructure/database/schema` |
 
 ## Rules of the codebase

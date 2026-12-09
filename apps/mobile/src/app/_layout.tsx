@@ -36,6 +36,10 @@ function RootNavigator() {
       <Stack.Protected guard={signedIn && mode === AppMode.PASSENGER}>
         <Stack.Screen name="passenger" />
       </Stack.Protected>
+      {/* Applying to drive works from either mode (it does not need Driver Mode). */}
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="driver-application" />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && mode === AppMode.DRIVER}>
         <Stack.Screen name="driver" />
       </Stack.Protected>

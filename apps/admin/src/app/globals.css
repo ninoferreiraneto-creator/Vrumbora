@@ -47,3 +47,19 @@ th { color: var(--muted); font-weight: 600; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .badge { font-size: 0.75rem; font-weight: 600; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
 .badge.active { color: var(--ok); border-color: #a7f3d0; background: #ecfdf5; }
+
+/* KYC review */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 1rem; }
+.tabs a { padding: 0.4rem 0.75rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text); text-decoration: none; font-size: 0.85rem; }
+.tabs a[aria-current='page'] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.review-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
+.inline-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
+.inline-form input { min-width: 16rem; }
+button.danger { background: var(--danger); }
+button.secondary-inline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+.ok { color: var(--ok); }
+.badge.approved { color: var(--ok); border-color: #a7f3d0; background: #ecfdf5; }
+.badge.rejected, .badge.suspended, .badge.expired { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
+.badge.pending_review, .badge.changes_requested { color: #92400e; border-color: #fde68a; background: #fffbeb; }
+.blockers { margin: 0 0 1rem; padding-left: 1.25rem; color: var(--muted); }

@@ -1,4 +1,5 @@
 import { AppMode } from '@vrumbora/contracts';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -14,6 +15,7 @@ export function ModeSwitchCard() {
   const { t } = useTranslation();
   const me = useMe();
   const { switchMode } = useSession();
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -36,6 +38,11 @@ export function ModeSwitchCard() {
     return (
       <View style={{ gap: 8 }}>
         <Body muted>{t('modes.driverLocked')}</Body>
+        <Button
+          variant="driver"
+          title={me.roles.includes('DRIVER') ? t('onboarding.viewApplication') : t('modes.becomeDriver')}
+          onPress={() => router.push('/driver-application')}
+        />
       </View>
     );
   }

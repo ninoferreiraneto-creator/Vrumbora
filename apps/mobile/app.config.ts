@@ -26,7 +26,19 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
   },
-  plugins: ['expo-router', 'expo-secure-store', 'expo-localization'],
+  plugins: [
+    'expo-router',
+    'expo-secure-store',
+    'expo-localization',
+    [
+      'expo-image-picker',
+      {
+        photosPermission: 'VRUMBORA needs your photos to upload driver documents you choose.',
+        cameraPermission: 'VRUMBORA uses the camera to photograph your driver documents.',
+        microphonePermission: false,
+      },
+    ],
+  ],
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000',
   },

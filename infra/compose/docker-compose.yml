@@ -1,5 +1,6 @@
 # Local development infrastructure. Credentials here are local-only defaults
 # and must never be reused in any shared environment.
+# Object storage for KYC runs outside Docker: `pnpm --filter @vrumbora/api dev:s3`.
 name: vrumbora
 services:
   postgres:
@@ -21,18 +22,9 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     ports: ["6379:6379"]
     volumes: [redisdata:/data]
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: vrumbora
-      MINIO_ROOT_PASSWORD: vrumbora_dev_minio
-    ports: ["9000:9000", "9001:9001"]
-    volumes: [miniodata:/data]
   mailpit:
     image: axllent/mailpit:latest
     ports: ["8025:8025", "1025:1025"]
 volumes:
   pgdata:
   redisdata:
-  miniodata:
