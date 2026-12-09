@@ -4,7 +4,7 @@ import { colors } from '../../components/ui';
 
 /**
  * Driver Mode navigation stack. Reachable only after the server issued a DRIVER-mode
- * token. Background location tracking will start here (Phase 4) and only while online.
+ * token. Location is tracked only while the driver is online (see lib/driver-location.ts).
  */
 export default function DriverLayout() {
   const { t } = useTranslation();

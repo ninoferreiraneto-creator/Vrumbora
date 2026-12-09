@@ -1,0 +1,118 @@
+import type { RideDto } from '@vrumbora/contracts';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ScrollView, Text } from 'react-native';
+import { api } from '../../lib/api';
+import { errorMessage } from '../../lib/errors';
+import { distanceM, formatDistance, formatFare } from '../../lib/format';
+import { Body, Button, colors, ErrorText, Title } from '../ui';
+import { Big, Card, LinkButton, Row } from './parts';
+
+/** The passenger's live ride: searching → driver coming → arrived → on the way. */
+export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (r: RideDto) => void }) {
+  const { t, i18n } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const money = (m: number) => formatFare(m, ride.currency, ride.currencyMinorUnit, i18n.language);
+
+  useEffect(() => {
+    if (ride.status !== 'SEARCHING') return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [ride.status]);
+
+  const cancel = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onChanged(await api.cancelRide(ride.id));
+    } catch (e) {
+      setError(errorMessage(t, e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const driver = ride.driver;
+  const name = driver?.firstName ?? t('modes.driver');
+  const away = driver?.location ? formatDistance(distanceM(driver.location, ride.pickup), i18n.language) : null;
+  const secondsLeft = ride.searchExpiresAt ? Math.max(0, Math.round((Date.parse(ride.searchExpiresAt) - now) / 1000)) : null;
+
+  return (
+    <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 32 }}>
+      {ride.status === 'SEARCHING' ? (
+        <>
+          <Title>{t('passenger.searching')}</Title>
+          <Body muted>{t('passenger.searchingHint', { fare: money(ride.offerMinor) })}</Body>
+          {secondsLeft !== null ? <Text style={{ color: colors.muted, fontSize: 32, fontWeight: '700' }}>{secondsLeft}s</Text> : null}
+        </>
+      ) : (
+        <>
+          <Title>
+            {ride.status === 'IN_PROGRESS'
+              ? t('passenger.onTrip')
+              : ride.status === 'DRIVER_ARRIVED'
+                ? t('passenger.driverArrived', { name })
+                : t('passenger.driverComing', { name })}
+          </Title>
+          {driver?.vehicle ? (
+            <Card highlight={colors.brand}>
+              <Big>{driver.vehicle.plateNumber}</Big>
+              <Body>
+                {t('passenger.vehicle', { make: driver.vehicle.make, model: driver.vehicle.model, color: t(`onboarding.colors.${driver.vehicle.color}`) })}
+              </Body>
+              {away && ride.status === 'DRIVER_ASSIGNED' ? <Body muted>{t('passenger.driverDistance', { distance: away })}</Body> : null}
+              {driver.phoneE164 ? <LinkButton title={t('passenger.call')} url={`tel:${driver.phoneE164}`} /> : null}
+            </Card>
+          ) : null}
+        </>
+      )}
+      <Card>
+        <Row label={t('passenger.pickup')} value={ride.pickup.address ?? t('passenger.pickupCurrent')} />
+        <Row label={t('passenger.destination')} value={ride.dropoff.address ?? '—'} />
+        <Row label={t('passenger.yourOffer')} value={money(ride.agreedFareMinor ?? ride.offerMinor)} />
+      </Card>
+      <Body muted>{t('passenger.payCash')}</Body>
+      {ride.status !== 'IN_PROGRESS' ? (
+        <Button title={t('passenger.cancelRide')} variant="secondary" onPress={() => void cancel()} loading={busy} />
+      ) : null}
+      <ErrorText>{error}</ErrorText>
+    </ScrollView>
+  );
+}
+
+/** What happened to a ride that just ended. */
+export function FinishedRide({ ride, onDone }: { ride: RideDto; onDone: () => void }) {
+  const { t, i18n } = useTranslation();
+  const money = (m: number) => formatFare(m, ride.currency, ride.currencyMinorUnit, i18n.language);
+  const driverView = ride.viewer === 'DRIVER';
+  return (
+    <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 32 }}>
+      {ride.status === 'COMPLETED' ? (
+        <>
+          <Title>{driverView ? t('driver.tripDone') : t('passenger.completed')}</Title>
+          <Card highlight={driverView ? colors.driver : colors.brand}>
+            <Big>
+              {driverView
+                ? t('driver.collect', { fare: money(ride.agreedFareMinor ?? ride.offerMinor) })
+                : t('passenger.payAmount', { fare: money(ride.agreedFareMinor ?? ride.offerMinor) })}
+            </Big>
+          </Card>
+        </>
+      ) : ride.status === 'NO_DRIVERS_FOUND' ? (
+        <>
+          <Title>{t('passenger.noDrivers')}</Title>
+          <Body muted>{t('passenger.noDriversHint')}</Body>
+        </>
+      ) : (
+        <Title>{t('passenger.cancelled')}</Title>
+      )}
+      <Button
+        title={ride.status === 'NO_DRIVERS_FOUND' ? t('passenger.tryAgain') : t('passenger.done')}
+        variant={driverView ? 'driver' : 'primary'}
+        onPress={onDone}
+      />
+    </ScrollView>
+  );
+}

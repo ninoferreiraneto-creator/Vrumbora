@@ -1,0 +1,44 @@
+import type { ReactNode } from 'react';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors } from '../ui';
+
+export function Card({ children, highlight }: { children: ReactNode; highlight?: string }) {
+  return <View style={[styles.card, highlight ? { borderColor: highlight, borderWidth: 2 } : null]}>{children}</View>;
+}
+
+export function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.row}>
+      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.value} numberOfLines={2}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+export function Big({ children }: { children: ReactNode }) {
+  return <Text style={styles.big}>{children}</Text>;
+}
+
+export function LinkButton({ title, url }: { title: string; url: string }) {
+  return (
+    <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(url)} style={styles.link}>
+      <Text style={styles.linkText}>{title}</Text>
+    </Pressable>
+  );
+}
+
+/** Opens turn-by-turn navigation in the phone's maps app (no API key needed). */
+export const navigationUrl = (p: { lat: number; lng: number }) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
+
+const styles = StyleSheet.create({
+  card: { borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 16, gap: 8, backgroundColor: colors.bg },
+  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  label: { color: colors.muted, fontSize: 14 },
+  value: { color: colors.text, fontSize: 15, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
+  big: { fontSize: 28, fontWeight: '700', color: colors.text },
+  link: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: colors.border, alignSelf: 'flex-start' },
+  linkText: { color: colors.brand, fontWeight: '600', fontSize: 15 },
+});

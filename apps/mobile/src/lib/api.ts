@@ -1,4 +1,13 @@
 import type {
+  ActiveRideResponse,
+  CreateRideInput,
+  DriverAvailabilityDto,
+  FareQuoteRequest,
+  FareQuoteResponse,
+  LatLng,
+  LocationPoint,
+  RideDto,
+  RideRequestDto,
   AddVehicleDto,
   AuthTokensResponse,
   DocumentUploadTicket,
@@ -165,6 +174,50 @@ class ApiClient {
   }
   submitDriverApplication() {
     return this.request<DriverApplicationDto>('POST', '/v1/driver-application/submit');
+  }
+
+  // Fares & rides (Passenger Mode)
+  quote(body: FareQuoteRequest) {
+    return this.request<FareQuoteResponse>('POST', '/v1/fares/quote', body);
+  }
+  requestRide(body: CreateRideInput) {
+    return this.request<RideDto>('POST', '/v1/rides', body);
+  }
+  /** The active ride of the current mode (passenger or driver side). */
+  activeRide() {
+    return this.request<ActiveRideResponse>('GET', '/v1/rides/active');
+  }
+  ride(id: string) {
+    return this.request<RideDto>('GET', `/v1/rides/${id}`);
+  }
+  cancelRide(id: string, reason?: string) {
+    return this.request<RideDto>('POST', `/v1/rides/${id}/cancel`, reason ? { reason } : {});
+  }
+
+  // Driver Mode: availability, location, requests, trip
+  driverAvailability() {
+    return this.request<DriverAvailabilityDto>('GET', '/v1/driver/availability');
+  }
+  setAvailability(online: boolean, location?: LatLng) {
+    return this.request<DriverAvailabilityDto>('POST', '/v1/driver/availability', { online, ...(location ? { location } : {}) });
+  }
+  pushLocations(points: LocationPoint[]) {
+    return this.request<{ online: boolean; accepted: number }>('POST', '/v1/driver/location', { points });
+  }
+  rideRequests() {
+    return this.request<RideRequestDto[]>('GET', '/v1/driver/ride-requests');
+  }
+  acceptRequest(rideId: string) {
+    return this.request<RideDto>('POST', `/v1/driver/ride-requests/${rideId}/accept`);
+  }
+  declineRequest(rideId: string) {
+    return this.request<void>('POST', `/v1/driver/ride-requests/${rideId}/decline`);
+  }
+  driverRideStep(rideId: string, step: 'arrived' | 'start' | 'complete') {
+    return this.request<RideDto>('POST', `/v1/driver/rides/${rideId}/${step}`);
+  }
+  driverCancelRide(rideId: string, reason?: string) {
+    return this.request<void>('POST', `/v1/driver/rides/${rideId}/cancel`, reason ? { reason } : {});
   }
 
   /**
