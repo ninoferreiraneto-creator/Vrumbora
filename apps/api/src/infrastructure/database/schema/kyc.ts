@@ -46,10 +46,20 @@ export const cityVehicleCategories = pgTable(
       .references(() => vehicleCategories.id),
     enabled: boolean('enabled').notNull().default(true),
     sortOrder: smallint('sort_order').notNull().default(0),
-    /** Oldest model year accepted in this city for this category (local regulation). */
-    minVehicleYear: smallint('min_vehicle_year'),
+    /**
+     * Oldest vehicle accepted, in years (current year − model year). A rolling rule: it moves
+     * forward every 1 January by itself. NULL = no age limit.
+     */
+    maxVehicleAgeYears: smallint('max_vehicle_age_years'),
+    /** Accepted colours (codes from VEHICLE_COLORS); NULL = any colour. */
+    allowedColors: text('allowed_colors').array(),
+    /** Accepted makes, uppercase (e.g. TOYOTA); NULL = any make. */
+    allowedMakes: text('allowed_makes').array(),
   },
-  (t) => [uniqueIndex('city_vehicle_categories_uq').on(t.cityId, t.vehicleCategoryId)],
+  (t) => [
+    uniqueIndex('city_vehicle_categories_uq').on(t.cityId, t.vehicleCategoryId),
+    check('city_vehicle_categories_age_chk', sql`${t.maxVehicleAgeYears} IS NULL OR ${t.maxVehicleAgeYears} BETWEEN 0 AND 50`),
+  ],
 );
 
 export const documentTypes = pgTable(
@@ -65,6 +75,8 @@ export const documentTypes = pgTable(
     description: jsonb('description_i18n').$type<LocalizedText>(),
     required: boolean('required').notNull().default(true),
     requiresExpiry: boolean('requires_expiry').notNull().default(false),
+    /** Accepted file types (subset of KYC_UPLOAD_CONTENT_TYPES); NULL = all of them. */
+    contentTypes: text('content_types').array(),
     /** NULL = applies to every category; otherwise only to these vehicle categories. */
     vehicleCategoryIds: uuid('vehicle_category_ids').array(),
     sortOrder: smallint('sort_order').notNull().default(0),

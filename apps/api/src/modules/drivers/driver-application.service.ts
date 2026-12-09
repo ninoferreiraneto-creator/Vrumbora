@@ -17,7 +17,6 @@ import { DomainEventBus } from '../../common/events/domain-events.js';
 import { ENV, type Env } from '../../env/env.js';
 import { DB, type Database } from '../../infrastructure/database/database.module.js';
 import {
-  cityVehicleCategories,
   driverDocuments,
   driverProfiles,
   vehicles,
@@ -26,7 +25,7 @@ import { ObjectStorage, sniffContentType } from '../../infrastructure/storage/ob
 import { AuditService } from '../admin/index.js';
 import { ConfigFacade } from '../config/index.js';
 import { DriversFacade } from './drivers.facade.js';
-import { docTypeAppliesToVehicle, isLiveVehicle, normalizePlate } from './kyc-rules.js';
+import { checkVehicle, docTypeAppliesToVehicle, isLiveVehicle, normalizePlate } from './kyc-rules.js';
 import {
   DOCUMENT_UPLOAD_STATUSES,
   EDITABLE_STATUSES,
@@ -110,29 +109,24 @@ export class DriverApplicationService {
     const city = await this.config.getServedCity(profile.cityId);
     if (!city) throw new AppError(ErrorCode.CITY_NOT_AVAILABLE);
 
-    const [category] = await this.db
-      .select({ minVehicleYear: cityVehicleCategories.minVehicleYear })
-      .from(cityVehicleCategories)
-      .where(
-        and(
-          eq(cityVehicleCategories.cityId, profile.cityId),
-          eq(cityVehicleCategories.vehicleCategoryId, dto.vehicleCategoryId),
-          eq(cityVehicleCategories.enabled, true),
-        ),
-      )
-      .limit(1);
+    const snap = await this.repo.snapshot(profile.id);
+    if (!snap) throw new AppError(ErrorCode.DRIVER_APPLICATION_NOT_FOUND);
+    const category = snap.categories.find((c) => c.id === dto.vehicleCategoryId);
     if (!category) throw new AppError(ErrorCode.VEHICLE_CATEGORY_NOT_AVAILABLE);
-    if (category.minVehicleYear && dto.year < category.minVehicleYear) {
-      throw new AppError(ErrorCode.VEHICLE_TOO_OLD, undefined, { minYear: category.minVehicleYear });
-    }
-    if (dto.year > new Date().getUTCFullYear() + 1) {
+    if (dto.year > snap.currentYear + 1) {
       throw new AppError(ErrorCode.VALIDATION_FAILED, 'Vehicle year is in the future');
     }
+    const verdict = checkVehicle(dto, category, snap.currentYear);
+    if (verdict === 'TOO_OLD') {
+      throw new AppError(ErrorCode.VEHICLE_TOO_OLD, undefined, { minYear: category.minModelYear ?? dto.year });
+    }
+    if (verdict === 'NOT_ELIGIBLE') throw new AppError(ErrorCode.VEHICLE_NOT_ELIGIBLE);
 
     try {
       return await this.db.transaction(async (tx) => {
         const locked = await this.repo.lockProfile(tx, profile.id);
-        if (!locked || !EDITABLE_STATUSES.includes(locked.status as DriverStatus)) {
+        // Approved and suspended drivers may add a vehicle too (e.g. replacing one that aged out).
+        if (!locked || !DOCUMENT_UPLOAD_STATUSES.includes(locked.status as DriverStatus)) {
           throw new AppError(ErrorCode.DRIVER_APPLICATION_LOCKED);
         }
         const existing = await tx.select().from(vehicles).where(eq(vehicles.driverProfileId, profile.id));
@@ -164,7 +158,7 @@ export class DriverApplicationService {
           },
           tx,
         );
-        return toVehicleDto(vehicle);
+        return toVehicleDto(vehicle, snap);
       });
     } catch (e) {
       if (isUniqueViolation(e, 'vehicles_plate_uq')) throw new AppError(ErrorCode.VEHICLE_PLATE_TAKEN);
@@ -189,6 +183,9 @@ export class DriverApplicationService {
     if (!snap) throw new AppError(ErrorCode.DRIVER_APPLICATION_NOT_FOUND);
     const docType = snap.docTypes.find((t) => t.id === dto.documentTypeId);
     if (!docType) throw new AppError(ErrorCode.DOCUMENT_TYPE_NOT_APPLICABLE);
+    if (docType.contentTypes && !docType.contentTypes.includes(dto.contentType)) {
+      throw new AppError(ErrorCode.FILE_TYPE_NOT_ALLOWED);
+    }
     if (docType.appliesTo === 'DRIVER' && dto.vehicleId) throw new AppError(ErrorCode.DOCUMENT_TYPE_NOT_APPLICABLE);
     if (docType.appliesTo === 'VEHICLE') {
       const vehicle = snap.vehicles.find((v) => v.id === dto.vehicleId);

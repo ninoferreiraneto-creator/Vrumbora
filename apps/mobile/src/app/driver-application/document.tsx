@@ -29,6 +29,7 @@ export default function DocumentUploadScreen() {
   const [error, setError] = useState('');
 
   const needsExpiry = requirement?.documentType.requiresExpiry ?? false;
+  const accepts = (type: string) => !requirement?.documentType.contentTypes || requirement.documentType.contentTypes.includes(type);
   const expiryOk = !needsExpiry || /^\d{4}-\d{2}-\d{2}$/.test(expiresOn);
 
   const send = async (fileUri: string, mimeType: string | null | undefined) => {
@@ -97,7 +98,9 @@ export default function DocumentUploadScreen() {
       {busy ? <Body muted>{t('onboarding.uploading')}</Body> : null}
       <Button variant="driver" title={t('onboarding.takePhoto')} onPress={fromCamera} disabled={busy || !expiryOk} />
       <Button variant="secondary" title={t('onboarding.choosePhoto')} onPress={fromGallery} disabled={busy || !expiryOk} />
-      <Button variant="secondary" title={t('onboarding.choosePdf')} onPress={fromFiles} disabled={busy || !expiryOk} />
+      {accepts('application/pdf') ? (
+        <Button variant="secondary" title={t('onboarding.choosePdf')} onPress={fromFiles} disabled={busy || !expiryOk} />
+      ) : null}
       <ErrorText>{error}</ErrorText>
     </ScrollView>
   );

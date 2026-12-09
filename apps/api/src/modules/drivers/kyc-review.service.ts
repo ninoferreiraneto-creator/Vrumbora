@@ -26,11 +26,15 @@ import {
 import { ObjectStorage } from '../../infrastructure/storage/object-storage.js';
 import { AuditService, inScope, scopeOf } from '../admin/index.js';
 import { DriversFacade } from './drivers.facade.js';
-import { KycRepository, toApplicationDto, type DriverProfileRow, type KycSnapshot } from './kyc.repository.js';
+import { KycRepository, toApplicationDto, vehicleEligibility, type DriverProfileRow, type KycSnapshot } from './kyc.repository.js';
 
 const VIEW_URL_TTL_SEC = 60;
 /** Suspension reason set by the expiry job; approving the renewal lifts it automatically. */
 export const AUTO_SUSPENSION_DOCUMENT_EXPIRED = 'DOCUMENT_EXPIRED';
+/** Suspension reason set when the driver's only usable vehicle passed its category's age limit. */
+export const AUTO_SUSPENSION_VEHICLE_TOO_OLD = 'VEHICLE_TOO_OLD';
+/** Automatic suspensions lift by themselves once the driver is compliant again. */
+const AUTO_SUSPENSIONS: readonly string[] = [AUTO_SUSPENSION_DOCUMENT_EXPIRED, AUTO_SUSPENSION_VEHICLE_TOO_OLD];
 
 interface Cursor {
   t: string;
@@ -230,8 +234,8 @@ export class KycReviewService {
   }
 
   async reviewVehicle(admin: AdminPrincipal, profileId: string, vehicleId: string, dto: ReviewItemDto): Promise<AdminDriverDetail> {
-    await this.scopedSnapshot(admin, profileId);
-    await this.db.transaction(async (tx) => {
+    const snap = await this.scopedSnapshot(admin, profileId);
+    const reinstated = await this.db.transaction(async (tx) => {
       const profile = await this.lock(tx, profileId);
       const [vehicle] = await tx
         .select()
@@ -246,6 +250,10 @@ export class KycReviewService {
       // suspend the driver first.
       if (dto.decision === 'REJECT' && profile.activeVehicleId === vehicleId && profile.status === 'APPROVED') {
         throw new AppError(ErrorCode.INVALID_STATE_TRANSITION);
+      }
+      // A vehicle that waited in the queue past 1 January may have aged out meanwhile.
+      if (dto.decision === 'APPROVE' && vehicleEligibility(vehicle, snap).length === 0) {
+        throw new AppError(ErrorCode.VEHICLE_TOO_OLD);
       }
       await tx
         .update(vehicles)
@@ -268,7 +276,9 @@ export class KycReviewService {
         },
         tx,
       );
+      return dto.decision === 'APPROVE' ? this.maybeAutoReinstate(tx, profile, admin) : false;
     });
+    if (reinstated) await this.announce(snap.profile, DriverStatus.APPROVED, null);
     return this.detail(admin, profileId);
   }
 
@@ -435,7 +445,7 @@ export class KycReviewService {
 
   /** A driver auto-suspended for an expired document is reinstated once the renewal is approved. */
   private async maybeAutoReinstate(tx: DbOrTx, profile: DriverProfileRow, admin: AdminPrincipal): Promise<boolean> {
-    if (profile.status !== 'SUSPENDED' || profile.suspensionReason !== AUTO_SUSPENSION_DOCUMENT_EXPIRED) return false;
+    if (profile.status !== 'SUSPENDED' || !AUTO_SUSPENSIONS.includes(profile.suspensionReason ?? '')) return false;
     const snap = await this.repo.snapshot(profile.id, tx);
     if (!snap?.evaluation.approvable) return false;
     await this.setApprovedAgain(tx, profile, snap, { actorType: 'ADMIN', actorId: admin.adminId });

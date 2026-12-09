@@ -6,7 +6,7 @@
  *  - First SUPER_ADMIN from ADMIN_SEED_EMAIL / ADMIN_SEED_PASSWORD (never hardcoded).
  */
 import { hash } from '@node-rs/argon2';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,6 @@ import {
   countries,
   currencies,
   documentTypes,
-  vehicleCategories,
 } from './schema/index.js';
 
 export const SEED_CURRENCIES = [
@@ -74,11 +73,36 @@ export async function seedReferenceData(db: Database): Promise<void> {
  * Launch-market KYC requirements and enabled categories. Every country defines its own
  * list in the admin; nothing in code depends on these codes or names.
  */
+/** Fixed ids of the global vehicle categories (see migrations 0004 and 0005). */
+export const VEHICLE_CATEGORY_IDS = {
+  ECONOMY: '01a2d000-0000-7000-8000-000000000001',
+  COMFORT: '01a2d000-0000-7000-8000-000000000002',
+  MOTO: '01a2d000-0000-7000-8000-000000000003',
+  XL: '01a2d000-0000-7000-8000-000000000004',
+  BLACK: '01a2d000-0000-7000-8000-000000000005',
+} as const;
+
+const IMAGES = ['image/jpeg', 'image/png'];
+const FOUR_WHEELS = [
+  VEHICLE_CATEGORY_IDS.ECONOMY,
+  VEHICLE_CATEGORY_IDS.COMFORT,
+  VEHICLE_CATEGORY_IDS.XL,
+  VEHICLE_CATEGORY_IDS.BLACK,
+];
+
+/**
+ * Launch-market KYC data for Angola / Luanda. Business rules, not code: operations can
+ * change them per city at any time. Existing rows are left untouched on re-run.
+ */
 export async function seedLaunchMarketKyc(db: Database): Promise<void> {
   const [ao] = await db.select({ id: countries.id }).from(countries).where(eq(countries.iso2, 'AO'));
   if (!ao) return;
-  const docs = [
-    { code: 'PROFILE_PHOTO', appliesTo: 'DRIVER', requiresExpiry: false, sortOrder: 1,
+  type Doc = {
+    code: string; appliesTo: 'DRIVER' | 'VEHICLE'; requiresExpiry: boolean; sortOrder: number;
+    name: Record<string, string>; contentTypes?: string[]; vehicleCategoryIds?: string[];
+  };
+  const docs: Doc[] = [
+    { code: 'PROFILE_PHOTO', appliesTo: 'DRIVER', requiresExpiry: false, sortOrder: 1, contentTypes: IMAGES,
       name: { en: 'Profile photo', pt: 'Fotografia de perfil' } },
     { code: 'NATIONAL_ID', appliesTo: 'DRIVER', requiresExpiry: true, sortOrder: 2,
       name: { en: 'National ID card', pt: 'Bilhete de Identidade' } },
@@ -90,6 +114,17 @@ export async function seedLaunchMarketKyc(db: Database): Promise<void> {
       name: { en: 'Vehicle registration', pt: 'Título de registo de propriedade' } },
     { code: 'VEHICLE_INSURANCE', appliesTo: 'VEHICLE', requiresExpiry: true, sortOrder: 6,
       name: { en: 'Vehicle insurance', pt: 'Seguro automóvel' } },
+    { code: 'VEHICLE_INSPECTION', appliesTo: 'VEHICLE', requiresExpiry: true, sortOrder: 7,
+      name: { en: 'Periodic vehicle inspection', pt: 'Inspeção periódica obrigatória' } },
+    { code: 'VEHICLE_PHOTO_FRONT', appliesTo: 'VEHICLE', requiresExpiry: false, sortOrder: 8, contentTypes: IMAGES,
+      name: { en: 'Vehicle photo — front (plate visible)', pt: 'Foto da viatura — frente (matrícula visível)' } },
+    { code: 'VEHICLE_PHOTO_BACK', appliesTo: 'VEHICLE', requiresExpiry: false, sortOrder: 9, contentTypes: IMAGES,
+      name: { en: 'Vehicle photo — back', pt: 'Foto da viatura — traseira' } },
+    { code: 'VEHICLE_PHOTO_SIDE', appliesTo: 'VEHICLE', requiresExpiry: false, sortOrder: 10, contentTypes: IMAGES,
+      name: { en: 'Vehicle photo — side', pt: 'Foto da viatura — lateral' } },
+    { code: 'VEHICLE_PHOTO_INTERIOR', appliesTo: 'VEHICLE', requiresExpiry: false, sortOrder: 11, contentTypes: IMAGES,
+      vehicleCategoryIds: FOUR_WHEELS,
+      name: { en: 'Vehicle photo — interior (seats and seatbelts)', pt: 'Foto da viatura — interior (bancos e cintos)' } },
   ];
   await db
     .insert(documentTypes)
@@ -101,13 +136,19 @@ export async function seedLaunchMarketKyc(db: Database): Promise<void> {
     .from(cities)
     .where(and(eq(cities.countryId, ao.id), sql`${cities.name}->>'en' = 'Luanda'`));
   if (!luanda) return;
-  const cats = await db
-    .select({ id: vehicleCategories.id, code: vehicleCategories.code })
-    .from(vehicleCategories)
-    .where(inArray(vehicleCategories.code, ['ECONOMY', 'MOTO']));
+  // Launch with Economy, Moto and Comfort; XL and Black are configured but switched off
+  // until there are enough suitable vehicles.
+  const rules = [
+    { vehicleCategoryId: VEHICLE_CATEGORY_IDS.ECONOMY, enabled: true, sortOrder: 1, maxVehicleAgeYears: 10 },
+    { vehicleCategoryId: VEHICLE_CATEGORY_IDS.MOTO, enabled: true, sortOrder: 2, maxVehicleAgeYears: 7 },
+    { vehicleCategoryId: VEHICLE_CATEGORY_IDS.COMFORT, enabled: true, sortOrder: 3, maxVehicleAgeYears: 7 },
+    { vehicleCategoryId: VEHICLE_CATEGORY_IDS.XL, enabled: false, sortOrder: 4, maxVehicleAgeYears: 10 },
+    { vehicleCategoryId: VEHICLE_CATEGORY_IDS.BLACK, enabled: false, sortOrder: 5, maxVehicleAgeYears: 5,
+      allowedColors: ['BLACK'] },
+  ];
   await db
     .insert(cityVehicleCategories)
-    .values(cats.map((c) => ({ cityId: luanda.id, vehicleCategoryId: c.id, sortOrder: c.code === 'ECONOMY' ? 1 : 2 })))
+    .values(rules.map((r) => ({ ...r, cityId: luanda.id })))
     .onConflictDoNothing();
 }
 

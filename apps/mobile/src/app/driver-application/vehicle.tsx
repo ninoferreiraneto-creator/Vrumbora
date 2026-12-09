@@ -1,7 +1,8 @@
+import { VEHICLE_COLORS, type VehicleColor } from '@vrumbora/contracts';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, ErrorText, Field, colors } from '../../components/ui';
 import { api } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
@@ -17,15 +18,15 @@ export default function AddVehicleScreen() {
   const [make, setMake] = useState('');
   const [model, setModel] = useState('');
   const [year, setYear] = useState('');
-  const [color, setColor] = useState('');
+  const [color, setColor] = useState<VehicleColor | null>(null);
   const [plate, setPlate] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const valid = categoryId && make.trim() && model.trim() && /^\d{4}$/.test(year) && color.trim() && plate.trim().length >= 2;
+  const valid = categoryId && make.trim() && model.trim() && /^\d{4}$/.test(year) && color && plate.trim().length >= 2;
 
   const save = async () => {
-    if (!categoryId) return;
+    if (!categoryId || !color) return;
     setBusy(true);
     setError('');
     try {
@@ -34,7 +35,7 @@ export default function AddVehicleScreen() {
         make: make.trim(),
         model: model.trim(),
         year: Number(year),
-        color: color.trim(),
+        color,
         plateNumber: plate.trim(),
       });
       router.back();
@@ -57,12 +58,31 @@ export default function AddVehicleScreen() {
           style={[styles.option, categoryId === c.id && styles.selected]}
         >
           <Text style={styles.optionText}>{localized(c.name, i18n.language)}</Text>
+          {c.minModelYear ? <Text style={styles.hint}>{t('onboarding.minModelYear', { year: c.minModelYear })}</Text> : null}
+          {c.allowedColors ? (
+            <Text style={styles.hint}>
+              {t('onboarding.onlyColors', { colors: c.allowedColors.map((k) => t(`onboarding.colors.${k}`)).join(', ') })}
+            </Text>
+          ) : null}
         </Pressable>
       ))}
       <Field label={t('onboarding.make')} value={make} onChangeText={setMake} />
       <Field label={t('onboarding.model')} value={model} onChangeText={setModel} />
       <Field label={t('onboarding.year')} value={year} onChangeText={setYear} keyboardType="number-pad" maxLength={4} />
-      <Field label={t('onboarding.color')} value={color} onChangeText={setColor} />
+      <Text style={styles.label}>{t('onboarding.color')}</Text>
+      <View style={styles.chips}>
+        {VEHICLE_COLORS.map((k) => (
+          <Pressable
+            key={k}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: color === k }}
+            onPress={() => setColor(k)}
+            style={[styles.chip, color === k && styles.selected]}
+          >
+            <Text style={styles.optionText}>{t(`onboarding.colors.${k}`)}</Text>
+          </Pressable>
+        ))}
+      </View>
       <Field label={t('onboarding.plate')} value={plate} onChangeText={setPlate} autoCapitalize="characters" maxLength={15} />
       <ErrorText>{error}</ErrorText>
       <Button variant="driver" title={t('onboarding.save')} onPress={save} loading={busy} disabled={!valid} />
@@ -76,4 +96,7 @@ const styles = StyleSheet.create({
   option: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 14 },
   selected: { borderColor: colors.driver, backgroundColor: '#ECFDF5' },
   optionText: { fontSize: 16, color: colors.text },
+  hint: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
 });

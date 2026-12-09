@@ -21,7 +21,16 @@ import {
   vehicleCategories,
   vehicles,
 } from '../../infrastructure/database/schema/index.js';
-import { evaluateKyc, todayIn, type DocTypeRow, type KycEvaluation } from './kyc-rules.js';
+import {
+  agesOutOn,
+  eligibleCategories,
+  evaluateKyc,
+  minModelYear,
+  todayIn,
+  type CategoryRule,
+  type DocTypeRow,
+  type KycEvaluation,
+} from './kyc-rules.js';
 
 export type DriverProfileRow = typeof driverProfiles.$inferSelect;
 export type VehicleRecord = typeof vehicles.$inferSelect;
@@ -34,8 +43,12 @@ export interface KycSnapshot {
   docTypes: DocTypeRow[];
   vehicles: VehicleRecord[];
   documents: DocumentRecord[];
+  /** Categories enabled in the driver's city, in the city's order. */
   categories: VehicleCategoryDto[];
+  /** Body type of every vehicle category (including ones disabled in this city). */
+  kindOf: Map<string, CategoryRule['kind']>;
   today: string;
+  currentYear: number;
   evaluation: KycEvaluation;
 }
 
@@ -93,7 +106,7 @@ export class KycRepository {
     ]);
     if (!user || !city) throw new Error(`Driver profile ${profileId} has a dangling user or city`);
 
-    const [docTypeRows, vehicleRows, documentRows, categoryRows] = await Promise.all([
+    const [docTypeRows, vehicleRows, documentRows, categoryRows, allCategories] = await Promise.all([
       tx
         .select()
         .from(documentTypes)
@@ -108,12 +121,15 @@ export class KycRepository {
           kind: vehicleCategories.kind,
           name: vehicleCategories.name,
           seats: vehicleCategories.seats,
-          minVehicleYear: cityVehicleCategories.minVehicleYear,
+          maxVehicleAgeYears: cityVehicleCategories.maxVehicleAgeYears,
+          allowedColors: cityVehicleCategories.allowedColors,
+          allowedMakes: cityVehicleCategories.allowedMakes,
         })
         .from(cityVehicleCategories)
         .innerJoin(vehicleCategories, eq(vehicleCategories.id, cityVehicleCategories.vehicleCategoryId))
         .where(and(eq(cityVehicleCategories.cityId, city.id), eq(cityVehicleCategories.enabled, true)))
         .orderBy(asc(cityVehicleCategories.sortOrder)),
+      tx.select({ id: vehicleCategories.id, kind: vehicleCategories.kind }).from(vehicleCategories),
     ]);
 
     const docTypes: DocTypeRow[] = docTypeRows.map((t) => ({
@@ -124,9 +140,11 @@ export class KycRepository {
       required: t.required,
       requiresExpiry: t.requiresExpiry,
       vehicleCategoryIds: t.vehicleCategoryIds,
+      contentTypes: t.contentTypes,
       sortOrder: t.sortOrder,
     }));
     const today = todayIn(city.timezone);
+    const currentYear = Number(today.slice(0, 4));
     const evaluation = evaluateKyc({
       docTypes,
       vehicles: vehicleRows.map((v) => ({ ...v, status: v.status as VehicleStatus })),
@@ -141,8 +159,15 @@ export class KycRepository {
       docTypes,
       vehicles: vehicleRows,
       documents: documentRows,
-      categories: categoryRows.map((c) => ({ ...c, kind: c.kind as VehicleCategoryDto['kind'] })),
+      categories: categoryRows.map((c) => ({
+        ...c,
+        kind: c.kind as VehicleCategoryDto['kind'],
+        allowedColors: c.allowedColors as VehicleCategoryDto['allowedColors'],
+        minModelYear: minModelYear(c, currentYear),
+      })),
+      kindOf: new Map(allCategories.map((c) => [c.id, c.kind as CategoryRule['kind']])),
       today,
+      currentYear,
       evaluation,
     };
   }
@@ -163,7 +188,15 @@ export function toDocumentDto(d: DocumentRecord): DriverDocumentDto {
   };
 }
 
-export function toVehicleDto(v: VehicleRecord): VehicleDto {
+/** Categories this vehicle qualifies for now, in the city's order. */
+export function vehicleEligibility(v: VehicleRecord, s: Pick<KycSnapshot, 'categories' | 'kindOf' | 'currentYear'>) {
+  const kind = s.kindOf.get(v.vehicleCategoryId) ?? 'CAR';
+  return eligibleCategories(v, kind, s.categories, s.currentYear);
+}
+
+export function toVehicleDto(v: VehicleRecord, s: Pick<KycSnapshot, 'categories' | 'kindOf' | 'currentYear'>): VehicleDto {
+  const live = v.status === 'PENDING_REVIEW' || v.status === 'APPROVED';
+  const own = s.categories.find((c) => c.id === v.vehicleCategoryId);
   return {
     id: v.id,
     vehicleCategoryId: v.vehicleCategoryId,
@@ -174,6 +207,8 @@ export function toVehicleDto(v: VehicleRecord): VehicleDto {
     plateNumber: v.plateNumber,
     status: v.status as VehicleStatus,
     rejectionReason: v.rejectionReason,
+    eligibleCategoryIds: live ? vehicleEligibility(v, s).map((c) => c.id) : [],
+    agesOutOn: own ? agesOutOn(v.year, own) : null,
   };
 }
 
@@ -190,7 +225,7 @@ export function toApplicationDto(s: KycSnapshot): DriverApplicationDto {
       approvedAt: s.profile.approvedAt?.toISOString() ?? null,
       activeVehicleId: s.profile.activeVehicleId,
     },
-    vehicles: s.vehicles.map(toVehicleDto),
+    vehicles: s.vehicles.map((v) => toVehicleDto(v, s)),
     requirements: s.evaluation.slots.map((slot) => {
       const doc = slot.document ? docsById.get(slot.document.id) : undefined;
       return {
@@ -202,6 +237,7 @@ export function toApplicationDto(s: KycSnapshot): DriverApplicationDto {
           required: slot.docType.required,
           requiresExpiry: slot.docType.requiresExpiry,
           vehicleCategoryIds: slot.docType.vehicleCategoryIds,
+          contentTypes: slot.docType.contentTypes,
         },
         vehicleId: slot.vehicleId,
         document: doc ? toDocumentDto(doc) : null,

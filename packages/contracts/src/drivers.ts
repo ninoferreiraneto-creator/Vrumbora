@@ -21,6 +21,12 @@ export type VehicleStatus = (typeof VehicleStatus)[keyof typeof VehicleStatus];
 
 export const KYC_UPLOAD_CONTENT_TYPES = ['image/jpeg', 'image/png', 'application/pdf'] as const;
 
+/** Fixed colour codes, so rules like "Black category = black cars" work in every language. */
+export const VEHICLE_COLORS = [
+  'BLACK', 'WHITE', 'SILVER', 'GREY', 'BLUE', 'RED', 'GREEN', 'YELLOW', 'ORANGE', 'BROWN', 'BEIGE', 'OTHER',
+] as const;
+export type VehicleColor = (typeof VEHICLE_COLORS)[number];
+
 const uuid = z.uuid();
 const isoDate = z.iso.date();
 
@@ -34,7 +40,7 @@ export const AddVehicleSchema = z.object({
   make: z.string().trim().min(1).max(60),
   model: z.string().trim().min(1).max(60),
   year: z.number().int().min(1950).max(2100),
-  color: z.string().trim().min(1).max(30),
+  color: z.enum(VEHICLE_COLORS),
   plateNumber: z
     .string()
     .trim()
@@ -68,6 +74,8 @@ export interface DocumentTypeDto {
   required: boolean;
   requiresExpiry: boolean;
   vehicleCategoryIds: string[] | null;
+  /** Accepted file types; null = any of KYC_UPLOAD_CONTENT_TYPES. */
+  contentTypes: string[] | null;
 }
 
 export interface DriverDocumentDto {
@@ -93,6 +101,10 @@ export interface VehicleDto {
   plateNumber: string;
   status: VehicleStatus;
   rejectionReason: string | null;
+  /** Categories in this city the vehicle currently qualifies for (same body type, age, colour, make). */
+  eligibleCategoryIds: string[];
+  /** First day the vehicle is too old for its category (YYYY-MM-DD), or null if no age limit. */
+  agesOutOn: string | null;
 }
 
 export interface VehicleCategoryDto {
@@ -101,7 +113,12 @@ export interface VehicleCategoryDto {
   kind: 'CAR' | 'MOTO' | 'VAN';
   name: Record<string, string>;
   seats: number;
-  minVehicleYear: number | null;
+  /** Rolling age limit in years (current year − model year); null = none. */
+  maxVehicleAgeYears: number | null;
+  /** Oldest model year accepted right now (derived from maxVehicleAgeYears). */
+  minModelYear: number | null;
+  allowedColors: VehicleColor[] | null;
+  allowedMakes: string[] | null;
 }
 
 /** One line of the applicant's checklist. */

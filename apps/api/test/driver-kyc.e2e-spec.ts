@@ -1,7 +1,7 @@
 import type { AdminDriverDetail, DocumentUploadTicket, DriverApplicationDto } from '@vrumbora/contracts';
 import { and, eq } from 'drizzle-orm';
 import { totp } from '../src/common/crypto/totp.js';
-import { auditLogs, cities, documentTypes } from '../src/infrastructure/database/schema/index.js';
+import { auditLogs, cities, cityVehicleCategories, documentTypes, vehicleCategories } from '../src/infrastructure/database/schema/index.js';
 import { DocumentExpiryJob } from '../src/modules/drivers/index.js';
 import { createAdmin, createTestApp, login, resetRateLimits, type TestContext } from './setup/test-app.js';
 
@@ -13,6 +13,8 @@ const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(
 const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(1015, 32)]);
 
 let adminCounter = 0;
+// Model years relative to today, so the suite does not start failing as years pass.
+const THIS_YEAR = new Date().getUTCFullYear();
 
 describe('Driver onboarding & KYC', () => {
   let ctx: TestContext;
@@ -40,19 +42,25 @@ describe('Driver onboarding & KYC', () => {
     return t.accessToken;
   }
 
-  async function addVehicle(token: string, plate: string): Promise<string> {
+  function vehicleBody(app: DriverApplicationDto, plate: string, over: { category?: string; year?: number; color?: string; make?: string } = {}) {
+    const category = app.vehicleCategories.find((c) => c.code === (over.category ?? 'ECONOMY'))!;
+    return {
+      vehicleCategoryId: category.id,
+      make: over.make ?? 'Toyota',
+      model: 'Corolla',
+      year: over.year ?? THIS_YEAR - 3,
+      color: over.color ?? 'WHITE',
+      plateNumber: plate,
+    };
+  }
+
+  async function addVehicle(
+    token: string,
+    plate: string,
+    over: { category?: string; year?: number; color?: string; make?: string } = {},
+  ): Promise<string> {
     const app = (await as(token).get('/v1/driver-application').expect(200)).body as DriverApplicationDto;
-    const economy = app.vehicleCategories.find((c) => c.code === 'ECONOMY')!;
-    const res = await as(token)
-      .post('/v1/driver-application/vehicles', {
-        vehicleCategoryId: economy.id,
-        make: 'Toyota',
-        model: 'Corolla',
-        year: 2019,
-        color: 'White',
-        plateNumber: plate,
-      })
-      .expect(201);
+    const res = await as(token).post('/v1/driver-application/vehicles', vehicleBody(app, plate, over)).expect(201);
     return res.body.id as string;
   }
 
@@ -149,7 +157,7 @@ describe('Driver onboarding & KYC', () => {
     // Locked while under review.
     const locked = await as(token)
       .post('/v1/driver-application/vehicles', {
-        vehicleCategoryId: app.vehicleCategories[0]!.id, make: 'Kia', model: 'Rio', year: 2020, color: 'Red', plateNumber: 'LD-99-99-ZZ',
+        vehicleCategoryId: app.vehicleCategories[0]!.id, make: 'Kia', model: 'Rio', year: THIS_YEAR - 4, color: 'RED', plateNumber: 'LD-99-99-ZZ',
       })
       .expect(409);
     expect(locked.body.code).toBe('DRIVER_APPLICATION_LOCKED');
@@ -185,9 +193,16 @@ describe('Driver onboarding & KYC', () => {
     // The same document id cannot be completed again.
     expect((await spoof.complete().expect(404)).body.code).toBe('UPLOAD_NOT_FOUND');
 
-    // PDFs are fine when declared as PDFs.
-    const pdf = await upload(token, { documentTypeId: byCode('PROFILE_PHOTO'), body: PDF, contentType: 'application/pdf' });
+    // PDFs are fine when declared as PDFs, for document types that accept them…
+    const pdf = await upload(token, { documentTypeId: byCode('NATIONAL_ID'), body: PDF, contentType: 'application/pdf', expiresOn: FAR_FUTURE });
     await pdf.complete().expect(200);
+    // …but a profile photo must be an image.
+    const pdfPhoto = await as(token)
+      .post('/v1/driver-application/documents/upload-url', {
+        documentTypeId: byCode('PROFILE_PHOTO'), contentType: 'application/pdf', sizeBytes: PDF.length,
+      })
+      .expect(415);
+    expect(pdfPhoto.body.code).toBe('FILE_TYPE_NOT_ALLOWED');
 
     const tooBig = await as(token)
       .post('/v1/driver-application/documents/upload-url', {
@@ -224,7 +239,7 @@ describe('Driver onboarding & KYC', () => {
     const app = (await as(other).get('/v1/driver-application').expect(200)).body as DriverApplicationDto;
     const dup = await as(other)
       .post('/v1/driver-application/vehicles', {
-        vehicleCategoryId: app.vehicleCategories[0]!.id, make: 'Kia', model: 'Rio', year: 2020, color: 'Red', plateNumber: 'ld 55 66 cc',
+        vehicleCategoryId: app.vehicleCategories[0]!.id, make: 'Kia', model: 'Rio', year: THIS_YEAR - 4, color: 'RED', plateNumber: 'ld 55 66 cc',
       })
       .expect(409);
     expect(dup.body.code).toBe('VEHICLE_PLATE_TAKEN');
@@ -346,6 +361,79 @@ describe('Driver onboarding & KYC', () => {
     expect((await as(ops).post(`/v1/admin/drivers/${app.profile.id}/suspend`, { reason: 'again' }).expect(409)).body.code).toBe('INVALID_STATE_TRANSITION');
 
     await as(ops).post(`/v1/admin/drivers/${app.profile.id}/reinstate`).expect(200);
+    await as(token).post('/v1/me/mode', { mode: 'DRIVER' }).expect(200);
+  });
+
+  it('applies each category\'s rules: rolling age limit, colour and enabled categories', async () => {
+    const token = await newApplicant();
+    const app = (await as(token).get('/v1/driver-application').expect(200)).body as DriverApplicationDto;
+    const byCode = Object.fromEntries(app.vehicleCategories.map((c) => [c.code, c]));
+    // Launch set for Luanda: Economy (10 years), Moto (7), Comfort (7). XL and Black are switched off.
+    expect(Object.keys(byCode)).toEqual(['ECONOMY', 'MOTO', 'COMFORT']);
+    expect(byCode.ECONOMY).toMatchObject({ maxVehicleAgeYears: 10, minModelYear: THIS_YEAR - 10 });
+    expect(byCode.COMFORT).toMatchObject({ maxVehicleAgeYears: 7, minModelYear: THIS_YEAR - 7 });
+
+    const tooOld = await as(token)
+      .post('/v1/driver-application/vehicles', vehicleBody(app, 'LD-00-11-HH', { year: THIS_YEAR - 11 }))
+      .expect(422);
+    expect(tooOld.body).toMatchObject({ code: 'VEHICLE_TOO_OLD', params: { minYear: THIS_YEAR - 10 } });
+    const comfortTooOld = await as(token)
+      .post('/v1/driver-application/vehicles', vehicleBody(app, 'LD-00-11-HH', { category: 'COMFORT', year: THIS_YEAR - 8 }))
+      .expect(422);
+    expect(comfortTooOld.body.code).toBe('VEHICLE_TOO_OLD');
+
+    const [black] = await ctx.db.select({ id: vehicleCategories.id }).from(vehicleCategories).where(eq(vehicleCategories.code, 'BLACK'));
+    const blackBody = { ...vehicleBody(app, 'LD-00-22-JJ', { year: THIS_YEAR - 2 }), vehicleCategoryId: black!.id };
+    expect((await as(token).post('/v1/driver-application/vehicles', blackBody).expect(422)).body.code).toBe(
+      'VEHICLE_CATEGORY_NOT_AVAILABLE',
+    );
+    // Once a city switches Black on, only black cars qualify.
+    const blackInLuanda = and(eq(cityVehicleCategories.cityId, luandaId), eq(cityVehicleCategories.vehicleCategoryId, black!.id));
+    await ctx.db.update(cityVehicleCategories).set({ enabled: true }).where(blackInLuanda);
+    try {
+      expect((await as(token).post('/v1/driver-application/vehicles', blackBody).expect(422)).body.code).toBe('VEHICLE_NOT_ELIGIBLE');
+      const ok = await as(token)
+        .post('/v1/driver-application/vehicles', { ...blackBody, color: 'BLACK' })
+        .expect(201);
+      // A new black car also qualifies for the cheaper car categories (city order).
+      expect(ok.body.eligibleCategoryIds).toEqual([byCode.ECONOMY!.id, byCode.COMFORT!.id, black!.id]);
+      expect(ok.body.agesOutOn).toBe(`${THIS_YEAR - 2 + 5 + 1}-01-01`);
+    } finally {
+      await ctx.db.update(cityVehicleCategories).set({ enabled: false }).where(blackInLuanda);
+    }
+  });
+
+  it('moves ageing cars to a category they still fit, then pauses the driver until a newer car is approved', async () => {
+    const token = await newApplicant();
+    const year = THIS_YEAR - 5;
+    const oldCar = await addVehicle(token, 'LD-24-68-KK', { category: 'COMFORT', year });
+    let app = await uploadAll(token);
+    app = (await as(token).post('/v1/driver-application/submit').expect(200)).body as DriverApplicationDto;
+    await approveEverything(superToken, app.profile.id);
+    await as(superToken).post(`/v1/admin/drivers/${app.profile.id}/decision`, { decision: 'APPROVE' }).expect(200);
+    const economyId = app.vehicleCategories.find((c) => c.code === 'ECONOMY')!.id;
+    const job = ctx.app.get(DocumentExpiryJob);
+
+    // Eight years old: past Comfort's 7-year limit, still fine for Economy (10).
+    const r1 = await job.runOnce(new Date(`${year + 8}-03-01T12:00:00Z`));
+    expect(r1.vehiclesRecategorized).toBeGreaterThanOrEqual(1);
+    app = (await as(token).get('/v1/driver-application').expect(200)).body as DriverApplicationDto;
+    expect(app.vehicles[0]).toMatchObject({ id: oldCar, vehicleCategoryId: economyId, status: 'APPROVED' });
+    expect(app.profile.status).toBe('APPROVED');
+
+    // Eleven years old: too old for every car category → retired, driver paused.
+    const r2 = await job.runOnce(new Date(`${year + 11}-03-01T12:00:00Z`));
+    expect(r2.vehiclesRetired).toBeGreaterThanOrEqual(1);
+    app = (await as(token).get('/v1/driver-application').expect(200)).body as DriverApplicationDto;
+    expect(app.vehicles[0]).toMatchObject({ id: oldCar, status: 'INACTIVE' });
+    expect(app.profile).toMatchObject({ status: 'SUSPENDED', decisionReason: 'VEHICLE_TOO_OLD' });
+    expect((await as(token).post('/v1/me/mode', { mode: 'DRIVER' }).expect(403)).body.code).toBe('DRIVER_SUSPENDED');
+
+    // The suspended driver adds a newer car; approving it lifts the automatic suspension.
+    const newCar = await addVehicle(token, 'LD-13-57-LL');
+    await uploadAll(token);
+    const detail = await approveEverything(superToken, app.profile.id);
+    expect(detail.application.profile).toMatchObject({ status: 'APPROVED', activeVehicleId: newCar });
     await as(token).post('/v1/me/mode', { mode: 'DRIVER' }).expect(200);
   });
 });

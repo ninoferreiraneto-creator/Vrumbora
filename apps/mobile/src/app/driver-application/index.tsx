@@ -107,6 +107,10 @@ function docStatusKey(r: RequirementDto): string {
   return 'MISSING';
 }
 
+function daysUntil(isoDate: string): number {
+  return Math.ceil((new Date(`${isoDate}T00:00:00Z`).getTime() - Date.now()) / 86_400_000);
+}
+
 function Checklist({ app, onChange }: { app: DriverApplicationDto; onChange: (a: DriverApplicationDto) => void }) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
@@ -139,16 +143,32 @@ function Checklist({ app, onChange }: { app: DriverApplicationDto; onChange: (a:
       </View>
 
       <Text style={styles.section}>{t('onboarding.vehicles')}</Text>
-      {app.vehicles.map((v) => (
-        <View key={v.id} style={styles.row}>
-          <Text style={styles.rowTitle}>
-            {v.make} {v.model} · {v.plateNumber}
-          </Text>
-          <Text style={styles.muted}>{t(`onboarding.docStatus.${v.status === 'PENDING_REVIEW' ? 'PENDING_REVIEW' : v.status === 'APPROVED' ? 'APPROVED' : 'REJECTED'}`)}</Text>
-          {v.rejectionReason ? <Text style={styles.danger}>{v.rejectionReason}</Text> : null}
-        </View>
-      ))}
-      {app.editable && !app.vehicles.some((v) => v.status !== 'REJECTED' && v.status !== 'INACTIVE') ? (
+      {app.vehicles.map((v) => {
+        const category = app.vehicleCategories.find((c) => c.id === v.vehicleCategoryId);
+        const others = app.vehicleCategories.filter((c) => v.eligibleCategoryIds.includes(c.id) && c.id !== v.vehicleCategoryId);
+        const statusKey = v.status === 'INACTIVE' ? null : v.status === 'PENDING_REVIEW' || v.status === 'APPROVED' ? v.status : 'REJECTED';
+        // Only warn when the car will not simply move to another category it still fits.
+        const agingSoon = v.agesOutOn && v.status !== 'INACTIVE' && others.length === 0 && daysUntil(v.agesOutOn) <= 90;
+        return (
+          <View key={v.id} style={styles.row}>
+            <Text style={styles.rowTitle}>
+              {v.make} {v.model} ({v.year}) · {v.plateNumber}
+            </Text>
+            {category ? <Text style={styles.muted}>{localized(category.name, i18n.language)}</Text> : null}
+            <Text style={[styles.muted, !statusKey && styles.danger]}>
+              {statusKey ? t(`onboarding.docStatus.${statusKey}`) : t('onboarding.vehicleTooOld')}
+            </Text>
+            {others.length > 0 ? (
+              <Text style={styles.muted}>
+                {t('onboarding.alsoQualifies', { categories: others.map((c) => localized(c.name, i18n.language)).join(', ') })}
+              </Text>
+            ) : null}
+            {agingSoon ? <Text style={styles.danger}>{t('onboarding.agesOutSoon', { date: v.agesOutOn! })}</Text> : null}
+            {v.rejectionReason && statusKey === 'REJECTED' ? <Text style={styles.danger}>{v.rejectionReason}</Text> : null}
+          </View>
+        );
+      })}
+      {uploadsAllowed && !app.vehicles.some((v) => v.status === 'PENDING_REVIEW' || v.status === 'APPROVED') ? (
         <Button variant="secondary" title={t('onboarding.addVehicle')} onPress={() => router.push('/driver-application/vehicle')} />
       ) : null}
 

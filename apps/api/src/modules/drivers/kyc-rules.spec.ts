@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateKyc, normalizePlate, todayIn, type DocRow, type DocTypeRow, type VehicleRow } from './kyc-rules.js';
+import {
+  agesOutOn,
+  checkVehicle,
+  eligibleCategories,
+  evaluateKyc,
+  normalizePlate,
+  todayIn,
+  type CategoryRule,   type DocRow,
+  type DocTypeRow,
+  type VehicleRow,
+} from './kyc-rules.js';
 
 const t = (code: string, appliesTo: 'DRIVER' | 'VEHICLE', extra: Partial<DocTypeRow> = {}): DocTypeRow => ({
   id: code, code, appliesTo, name: { en: code }, required: true, requiresExpiry: false,
-  vehicleCategoryIds: null, sortOrder: 0, ...extra,
+  vehicleCategoryIds: null, contentTypes: null, sortOrder: 0, ...extra,
 });
 const LICENSE = t('LICENSE', 'DRIVER', { requiresExpiry: true });
 const PHOTO = t('PHOTO', 'DRIVER');
@@ -81,5 +91,38 @@ describe('helpers', () => {
   it('computes the local date', () => {
     expect(todayIn('Africa/Luanda', new Date('2026-12-09T23:30:00Z'))).toBe('2026-12-10');
     expect(todayIn('America/Sao_Paulo', new Date('2026-12-10T01:00:00Z'))).toBe('2026-12-09');
+  });
+});
+
+describe('vehicle category rules', () => {
+  const rule = (id: string, kind: CategoryRule['kind'], max: number | null, extra: Partial<CategoryRule> = {}): CategoryRule => ({
+    id, kind, maxVehicleAgeYears: max, allowedColors: null, allowedMakes: null, ...extra,
+  });
+  const ECONOMY = rule('economy', 'CAR', 10);
+  const COMFORT = rule('comfort', 'CAR', 7);
+  const BLACK = rule('black', 'CAR', 5, { allowedColors: ['BLACK'], allowedMakes: ['Mercedes-Benz', 'toyota'] });
+  const MOTO = rule('moto', 'MOTO', 7);
+  const rules = [ECONOMY, MOTO, COMFORT, BLACK];
+
+  it('uses a rolling age: the limit year moves forward each year', () => {
+    const car = { year: 2016, color: 'WHITE', make: 'Kia' };
+    expect(checkVehicle(car, ECONOMY, 2026)).toBe('OK'); // 10 years old: still allowed
+    expect(checkVehicle(car, ECONOMY, 2027)).toBe('TOO_OLD');
+    expect(agesOutOn(2016, ECONOMY)).toBe('2027-01-01');
+    expect(agesOutOn(2016, rule('x', 'CAR', null))).toBeNull();
+  });
+
+  it('checks colour and make, ignoring case and spacing of the make', () => {
+    expect(checkVehicle({ year: 2024, color: 'WHITE', make: 'Toyota' }, BLACK, 2026)).toBe('NOT_ELIGIBLE');
+    expect(checkVehicle({ year: 2024, color: 'BLACK', make: ' TOYOTA ' }, BLACK, 2026)).toBe('OK');
+    expect(checkVehicle({ year: 2024, color: 'BLACK', make: 'Kia' }, BLACK, 2026)).toBe('NOT_ELIGIBLE');
+  });
+
+  it('lists every same-body category a vehicle qualifies for, in city order', () => {
+    const newBlackToyota = { year: 2024, color: 'BLACK', make: 'Toyota' };
+    expect(eligibleCategories(newBlackToyota, 'CAR', rules, 2026).map((r) => r.id)).toEqual(['economy', 'comfort', 'black']);
+    const olderCar = { year: 2018, color: 'BLACK', make: 'Toyota' };
+    expect(eligibleCategories(olderCar, 'CAR', rules, 2026).map((r) => r.id)).toEqual(['economy']);
+    expect(eligibleCategories({ year: 2022, color: 'RED', make: 'Honda' }, 'MOTO', rules, 2026).map((r) => r.id)).toEqual(['moto']);
   });
 });

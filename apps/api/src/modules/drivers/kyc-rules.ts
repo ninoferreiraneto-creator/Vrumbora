@@ -13,6 +13,7 @@ export interface DocTypeRow {
   required: boolean;
   requiresExpiry: boolean;
   vehicleCategoryIds: string[] | null;
+  contentTypes: string[] | null;
   sortOrder: number;
 }
 
@@ -142,4 +143,52 @@ export const normalizePlate = (plate: string) => plate.toUpperCase().replace(/[\
 /** Today's date (YYYY-MM-DD) in an IANA time zone. */
 export function todayIn(timeZone: string, now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+// --- Vehicle eligibility per category -------------------------------------------------
+
+export interface CategoryRule {
+  id: string;
+  kind: 'CAR' | 'MOTO' | 'VAN';
+  maxVehicleAgeYears: number | null;
+  allowedColors: string[] | null;
+  allowedMakes: string[] | null;
+}
+
+export interface VehicleFacts {
+  year: number;
+  color: string;
+  make: string;
+}
+
+export const normalizeMake = (make: string) => make.trim().toUpperCase().replace(/\s+/g, ' ');
+
+/** Oldest model year a category accepts in `currentYear` (null = no limit). */
+export const minModelYear = (rule: Pick<CategoryRule, 'maxVehicleAgeYears'>, currentYear: number) =>
+  rule.maxVehicleAgeYears === null ? null : currentYear - rule.maxVehicleAgeYears;
+
+/** First day (YYYY-MM-DD) a vehicle of `year` is too old for a rule, or null. */
+export const agesOutOn = (year: number, rule: Pick<CategoryRule, 'maxVehicleAgeYears'>) =>
+  rule.maxVehicleAgeYears === null ? null : `${year + rule.maxVehicleAgeYears + 1}-01-01`;
+
+/** Checks one vehicle against one category rule (body type is checked by the caller). */
+export function checkVehicle(v: VehicleFacts, rule: CategoryRule, currentYear: number): 'OK' | 'TOO_OLD' | 'NOT_ELIGIBLE' {
+  const min = minModelYear(rule, currentYear);
+  if (min !== null && v.year < min) return 'TOO_OLD';
+  if (rule.allowedColors && !rule.allowedColors.includes(v.color)) return 'NOT_ELIGIBLE';
+  if (rule.allowedMakes && !rule.allowedMakes.map(normalizeMake).includes(normalizeMake(v.make))) return 'NOT_ELIGIBLE';
+  return 'OK';
+}
+
+/**
+ * Categories (in the given order, i.e. the city's sort order) a vehicle can serve: same body
+ * type as its registered category, and passing that category's age/colour/make rules.
+ */
+export function eligibleCategories(
+  v: VehicleFacts,
+  kind: CategoryRule['kind'],
+  rules: CategoryRule[],
+  currentYear: number,
+): CategoryRule[] {
+  return rules.filter((r) => r.kind === kind && checkVehicle(v, r, currentYear) === 'OK');
 }

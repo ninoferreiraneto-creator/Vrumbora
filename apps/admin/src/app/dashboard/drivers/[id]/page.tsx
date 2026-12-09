@@ -34,6 +34,10 @@ export default async function DriverDetailPage({
   const app = d.application;
   const status = app.profile.status;
   const canOperate = admin?.role === 'SUPER_ADMIN' || admin?.role === 'OPS_MANAGER';
+  const categoryName = (id: string) => {
+    const c = app.vehicleCategories.find((x) => x.id === id);
+    return c ? localized(c.name, locale) : id;
+  };
   const plate = (vehicleId: string | null) => app.vehicles.find((v) => v.id === vehicleId)?.plateNumber ?? '';
   const docLabel = (r: RequirementDto) =>
     `${localized(r.documentType.name, locale)}${r.vehicleId ? ` · ${plate(r.vehicleId)}` : ''}`;
@@ -77,9 +81,16 @@ export default async function DriverDetailPage({
         app.vehicles.map(async (v) => (
           <div key={v.id} className="review-item">
             <div>
-              <strong>{v.make} {v.model} ({v.year}) · {v.color}</strong>{' '}
+              <strong>{v.make} {v.model} ({v.year}) · {await t(`onboarding.colors.${v.color}`)}</strong>{' '}
               <code>{v.plateNumber}</code>{' '}
               <span className={`badge ${v.status.toLowerCase()}`}>{v.status}</span>
+              <p className="muted small">
+                {await t('admin.kyc.category')}: {categoryName(v.vehicleCategoryId)}
+                {v.eligibleCategoryIds.length > 0
+                  ? ` · ${await t('admin.kyc.eligible')}: ${v.eligibleCategoryIds.map(categoryName).join(', ')}`
+                  : ''}
+                {v.agesOutOn ? ` · ${await t('admin.kyc.agesOut', { date: v.agesOutOn })}` : ''}
+              </p>
               {v.rejectionReason ? <p className="muted small">{v.rejectionReason}</p> : null}
             </div>
             {v.status === 'PENDING_REVIEW' || v.status === 'APPROVED' ? (
