@@ -197,7 +197,7 @@ export default async function PricingPage({
                       values={
                         base
                           ? formDefaults(ruleInput(base), base.currencyMinorUnit)
-                          : { floorRatioBps: '85', maxOfferRatioBps: '250', ringTimeoutSec: '25', maxCandidatesPerRing: '5', dispatchRadiiM: '2, 4, 7' }
+                          : { floorRatioBps: '85', maxOfferRatioBps: '250', ringTimeoutSec: '25', maxCandidatesPerRing: '5', maxCounterOffersPerDriver: '1', counterOfferTtlSec: '30', dispatchRadiiM: '2, 4, 7' }
                       }
                       minorUnit={base?.currencyMinorUnit ?? 2}
                     />

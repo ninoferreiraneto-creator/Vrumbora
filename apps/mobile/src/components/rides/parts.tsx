@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../ui';
+import { Button, colors } from '../ui';
 
 export function Card({ children, highlight }: { children: ReactNode; highlight?: string }) {
   return <View style={[styles.card, highlight ? { borderColor: highlight, borderWidth: 2 } : null]}>{children}</View>;
@@ -29,6 +29,39 @@ export function LinkButton({ title, url }: { title: string; url: string }) {
   );
 }
 
+/** − amount + control that moves in fixed steps inside [min, max]. */
+export function Stepper({
+  value,
+  min,
+  max,
+  step,
+  format,
+  onChange,
+  lowerLabel,
+  raiseLabel,
+  variant = 'secondary',
+}: {
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  format: (v: number) => string;
+  onChange: (v: number) => void;
+  lowerLabel: string;
+  raiseLabel: string;
+  variant?: 'secondary' | 'driver';
+}) {
+  return (
+    <View style={styles.stepper}>
+      <Button title={lowerLabel} variant="secondary" disabled={value - step < min} onPress={() => onChange(value - step)} />
+      <Text style={styles.stepValue} accessibilityLiveRegion="polite">
+        {format(value)}
+      </Text>
+      <Button title={raiseLabel} variant={variant} disabled={value + step > max} onPress={() => onChange(value + step)} />
+    </View>
+  );
+}
+
 /** Opens turn-by-turn navigation in the phone's maps app (no API key needed). */
 export const navigationUrl = (p: { lat: number; lng: number }) =>
   `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
@@ -38,6 +71,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   label: { color: colors.muted, fontSize: 14 },
   value: { color: colors.text, fontSize: 15, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  stepValue: { fontSize: 22, fontWeight: '700', color: colors.text },
   big: { fontSize: 28, fontWeight: '700', color: colors.text },
   link: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: colors.border, alignSelf: 'flex-start' },
   linkText: { color: colors.brand, fontWeight: '600', fontSize: 15 },

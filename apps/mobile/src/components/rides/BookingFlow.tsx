@@ -8,7 +8,7 @@ import { errorMessage } from '../../lib/errors';
 import { formatDistance, formatFare, toMinutes } from '../../lib/format';
 import { localized } from '../../lib/use-driver-application';
 import { Body, Button, colors, ErrorText, Field, Title } from '../ui';
-import { Card } from './parts';
+import { Card, Stepper } from './parts';
 
 interface Place {
   lat: number;
@@ -181,23 +181,16 @@ export function BookingFlow({ onRequested }: { onRequested: (ride: RideDto) => v
           {current ? (
             <Card>
               <Text style={styles.caption}>{t('passenger.yourOffer')}</Text>
-              <View style={styles.stepper}>
-                <Button
-                  title={t('passenger.lower')}
-                  variant="secondary"
-                  disabled={offer - current.roundingIncrementMinor < current.minimumFloorMinor}
-                  onPress={() => setOffer((o) => o - current.roundingIncrementMinor)}
-                />
-                <Text style={styles.offer} accessibilityLiveRegion="polite">
-                  {money(offer)}
-                </Text>
-                <Button
-                  title={t('passenger.raise')}
-                  variant="secondary"
-                  disabled={offer + current.roundingIncrementMinor > current.maximumOfferMinor}
-                  onPress={() => setOffer((o) => o + current.roundingIncrementMinor)}
-                />
-              </View>
+              <Stepper
+                value={offer}
+                min={current.minimumFloorMinor}
+                max={current.maximumOfferMinor}
+                step={current.roundingIncrementMinor}
+                format={money}
+                onChange={setOffer}
+                lowerLabel={t('passenger.lower')}
+                raiseLabel={t('passenger.raise')}
+              />
               <Body muted>
                 {t('passenger.offerHint', {
                   fare: money(current.suggestedMinor),
@@ -226,6 +219,4 @@ const styles = StyleSheet.create({
   optionActive: { borderColor: colors.brand, borderWidth: 2, backgroundColor: '#F0F5FF' },
   optionTitle: { fontSize: 16, fontWeight: '600', color: colors.text },
   optionPrice: { fontSize: 16, fontWeight: '700', color: colors.text },
-  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  offer: { fontSize: 22, fontWeight: '700', color: colors.text },
 });

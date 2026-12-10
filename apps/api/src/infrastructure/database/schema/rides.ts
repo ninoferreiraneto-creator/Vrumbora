@@ -175,9 +175,50 @@ export const rideDispatchAttempts = pgTable(
   (t) => [
     check(
       'ride_dispatch_attempts_response_chk',
-      sql`${t.response} IS NULL OR ${t.response} IN ('ACCEPTED','DECLINED','IGNORED','TOO_LATE','CANCELLED_BY_DRIVER')`,
+      sql`${t.response} IS NULL OR ${t.response} IN ('ACCEPTED','COUNTERED','DECLINED','IGNORED','TOO_LATE','CANCELLED_BY_DRIVER')`,
     ),
     uniqueIndex('ride_dispatch_attempts_uq').on(t.rideId, t.driverProfileId),
     index('ride_dispatch_attempts_driver_idx').on(t.driverProfileId, t.notifiedAt),
+  ],
+);
+
+/**
+ * The negotiation log (architecture §6.4): the passenger's first offer and raises, and
+ * drivers' counter-offers. A trigger re-checks every amount against the ride's bounds.
+ */
+export const rideOffers = pgTable(
+  'ride_offers',
+  {
+    id: pk(),
+    rideId: uuid('ride_id')
+      .notNull()
+      .references(() => rides.id),
+    /** NULL for the passenger's own offers. */
+    driverProfileId: uuid('driver_profile_id').references(() => driverProfiles.id),
+    kind: text('kind').notNull(),
+    amountMinor: minor('amount_minor').notNull(),
+    /** Driver's distance to the pickup when they countered (shown to the passenger). */
+    distanceToPickupM: integer('distance_to_pickup_m'),
+    status: text('status').notNull().default('ACTIVE'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+  },
+  (t) => [
+    check('ride_offers_kind_chk', sql`${t.kind} IN ('PASSENGER_OFFER','PASSENGER_RAISE','DRIVER_COUNTER')`),
+    check('ride_offers_status_chk', sql`${t.status} IN ('ACTIVE','ACCEPTED','DECLINED','EXPIRED','WITHDRAWN','SUPERSEDED')`),
+    check(
+      'ride_offers_party_chk',
+      sql`(${t.kind} = 'DRIVER_COUNTER') = (${t.driverProfileId} IS NOT NULL AND ${t.expiresAt} IS NOT NULL)`,
+    ),
+    check('ride_offers_closed_chk', sql`(${t.status} = 'ACTIVE') = (${t.closedAt} IS NULL)`),
+    // One open counter per driver per ride, and one open passenger offer per ride.
+    uniqueIndex('ride_offers_one_active_counter')
+      .on(t.rideId, t.driverProfileId)
+      .where(sql`${t.status} = 'ACTIVE' AND ${t.kind} = 'DRIVER_COUNTER'`),
+    uniqueIndex('ride_offers_one_active_passenger')
+      .on(t.rideId)
+      .where(sql`${t.status} = 'ACTIVE' AND ${t.kind} <> 'DRIVER_COUNTER'`),
+    index('ride_offers_ride_idx').on(t.rideId, t.createdAt),
   ],
 );

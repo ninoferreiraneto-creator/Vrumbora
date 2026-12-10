@@ -20,6 +20,8 @@ export const PERCENT_FIELDS = [
 export const INT_FIELDS = [
   ['ringTimeoutSec', 'ringTimeout'],
   ['maxCandidatesPerRing', 'maxCandidates'],
+  ['maxCounterOffersPerDriver', 'maxCounters'],
+  ['counterOfferTtlSec', 'counterTtl'],
 ] as const;
 
 const toMajor = (minor: number, unit: number) => String(minor / 10 ** unit);
@@ -78,6 +80,8 @@ export function ruleInput(r: PricingRuleDto): PricingRuleInput {
     dispatchRadiiM: r.dispatchRadiiM,
     ringTimeoutSec: r.ringTimeoutSec,
     maxCandidatesPerRing: r.maxCandidatesPerRing,
+    maxCounterOffersPerDriver: r.maxCounterOffersPerDriver,
+    counterOfferTtlSec: r.counterOfferTtlSec,
     ...(r.notes ? { notes: r.notes } : {}),
   };
 }

@@ -4,18 +4,17 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DriverTrip } from '../../components/rides/DriverTrip';
 import { FinishedRide } from '../../components/rides/PassengerRide';
-import { Card, Row } from '../../components/rides/parts';
+import { RequestCard } from '../../components/rides/RequestCard';
 import { Body, Button, colors, ErrorText, Screen, Title } from '../../components/ui';
 import { api } from '../../lib/api';
 import { currentPosition, startTracking, stopTracking } from '../../lib/driver-location';
 import { errorMessage } from '../../lib/errors';
-import { formatDistance, formatFare, toMinutes } from '../../lib/format';
 import { rideEvents } from '../../lib/ride-events';
 import { useActiveRide } from '../../lib/use-active-ride';
 
 /** Driver home: go online, see nearby requests, run the trip. */
 export default function DriverHome() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { ride, finished, show, dismissFinished, reload } = useActiveRide();
   const [online, setOnline] = useState<boolean | null>(null);
   const [requests, setRequests] = useState<RideRequestDto[]>([]);
@@ -42,9 +41,23 @@ export default function DriverHome() {
     const offGone = rideEvents.subscribe('ride.request.withdrawn', ({ rideId }) =>
       setRequests((list) => list.filter((x) => x.rideId !== rideId)),
     );
+    // The passenger raised: show the new price.
+    const offUpdated = rideEvents.subscribe('ride.request.updated', ({ rideId, offerMinor }) =>
+      setRequests((list) => list.map((x) => (x.rideId === rideId ? { ...x, offerMinor } : x))),
+    );
+    // Our counter-offer was declined, superseded or expired.
+    const offClosed = rideEvents.subscribe('ride.offer.closed', ({ rideId, offerId, status }) =>
+      setRequests((list) =>
+        list.map((x) =>
+          x.rideId === rideId && x.myCounter?.id === offerId ? { ...x, myCounter: { ...x.myCounter, status } } : x,
+        ),
+      ),
+    );
     return () => {
       offNew();
       offGone();
+      offUpdated();
+      offClosed();
     };
   }, [loadRequests]);
 
@@ -85,6 +98,20 @@ export default function DriverHome() {
       setError(errorMessage(t, e));
     } finally {
       setRequests((list) => list.filter((x) => x.rideId !== r.rideId));
+      setBusy(null);
+    }
+  };
+
+  const counter = async (r: RideRequestDto, amountMinor: number) => {
+    setBusy(r.rideId);
+    setError(null);
+    try {
+      const updated = await api.counterRequest(r.rideId, amountMinor);
+      setRequests((list) => list.map((x) => (x.rideId === r.rideId ? updated : x)));
+    } catch (e) {
+      setError(errorMessage(t, e));
+      await loadRequests();
+    } finally {
       setBusy(null);
     }
   };
@@ -132,23 +159,16 @@ export default function DriverHome() {
 
         {online && requests.length === 0 ? <Body muted>{t('driver.waiting')}</Body> : null}
         {online
-          ? requests.map((r) => {
-              const money = formatFare(r.offerMinor, r.currency, r.currencyMinorUnit, i18n.language);
-              return (
-                <Card key={r.rideId} highlight={colors.driver}>
-                  <Text style={styles.caption}>{t('driver.newRequest')}</Text>
-                  <Text style={styles.fare}>{money}</Text>
-                  <Body>{t('driver.toPickup', { distance: formatDistance(r.distanceToPickupM, i18n.language) })}</Body>
-                  <Body muted>
-                    {t('driver.trip', { distance: formatDistance(r.tripDistanceM, i18n.language), minutes: toMinutes(r.tripDurationS) })}
-                  </Body>
-                  <Row label={t('passenger.pickup')} value={r.pickup.address ?? '—'} />
-                  <Row label={t('passenger.destination')} value={r.dropoff.address ?? '—'} />
-                  <Button title={t('driver.accept', { fare: money })} variant="driver" onPress={() => void respond(r, true)} loading={busy === r.rideId} />
-                  <Button title={t('driver.decline')} variant="secondary" onPress={() => void respond(r, false)} disabled={busy === r.rideId} />
-                </Card>
-              );
-            })
+          ? requests.map((r) => (
+              <RequestCard
+                key={r.rideId}
+                request={r}
+                busy={busy === r.rideId}
+                onAccept={() => void respond(r, true)}
+                onDecline={() => void respond(r, false)}
+                onCounter={(amount) => void counter(r, amount)}
+              />
+            ))
           : null}
       </ScrollView>
     </Screen>
@@ -158,6 +178,4 @@ export default function DriverHome() {
 const styles = StyleSheet.create({
   status: { borderRadius: 12, padding: 14 },
   statusText: { fontSize: 18, fontWeight: '700' },
-  caption: { color: colors.muted, fontSize: 13 },
-  fare: { fontSize: 26, fontWeight: '700', color: colors.text },
 });
