@@ -1,14 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import type { AppMode } from '@vrumbora/contracts';
+import { AppMode } from '@vrumbora/contracts';
+import { RidesRepository } from './rides.repository.js';
 
-/**
- * Public API of the rides module. The rides tables arrive in Phase 4; until then no
- * user can have an active ride. Mode switching already calls this so the rule
- * "no switching mid-ride" is wired in from day one.
- */
+/** Public API of the rides module. Mode switching uses it to forbid switching mid-ride. */
 @Injectable()
 export class RidesFacade {
-  async hasActiveRide(_userId: string, _asMode: AppMode): Promise<boolean> {
-    return false;
+  constructor(private readonly repo: RidesRepository) {}
+
+  async hasActiveRide(userId: string, asMode: AppMode): Promise<boolean> {
+    if (asMode === AppMode.PASSENGER) return (await this.repo.activeRideIdForPassenger(userId)) !== null;
+    const driverProfileId = await this.repo.driverProfileIdOfUser(userId);
+    return driverProfileId !== null && (await this.repo.activeRideIdForDriver(driverProfileId)) !== null;
   }
 }

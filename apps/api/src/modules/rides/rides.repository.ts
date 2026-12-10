@@ -1,0 +1,286 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  ACTIVE_RIDE_STATUSES,
+  type PaymentMethod,
+  type RideDto,
+  type RideRequestDto,
+  type RideStatus,
+} from '@vrumbora/contracts';
+import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { DB, type Database, type DbOrTx } from '../../infrastructure/database/database.module.js';
+import {
+  currencies,
+  driverProfiles,
+  rideDispatchAttempts,
+  rides,
+  rideStatusHistory,
+  users,
+  vehicleCategories,
+  vehicles,
+} from '../../infrastructure/database/schema/index.js';
+import type { DriverLiveState } from '../location/index.js';
+import type { RideActor } from './ride-state.js';
+
+export type RideRow = typeof rides.$inferSelect;
+
+const passengerUser = alias(users, 'passenger_user');
+const driverUser = alias(users, 'driver_user');
+
+/** Statuses in which both sides may see each other's phone number. */
+const CONTACT_STATUSES: readonly RideStatus[] = ['DRIVER_ASSIGNED', 'DRIVER_ARRIVED', 'IN_PROGRESS'];
+
+/** Everything needed to show a ride to either side, in one query. */
+export interface RideView {
+  ride: RideRow;
+  pickupLat: number;
+  pickupLng: number;
+  dropoffLat: number;
+  dropoffLng: number;
+  categoryName: Record<string, string>;
+  categoryCode: string;
+  currencyMinorUnit: number;
+  passengerFirstName: string | null;
+  passengerPhone: string;
+  driverUserId: string | null;
+  driverFirstName: string | null;
+  driverPhone: string | null;
+  vehicle: { make: string; model: string; color: string; year: number; plateNumber: string } | null;
+}
+
+@Injectable()
+export class RidesRepository {
+  constructor(@Inject(DB) private readonly db: Database) {}
+
+  async findView(rideId: string, tx: DbOrTx = this.db): Promise<RideView | null> {
+    const [row] = await this.viewQuery(tx).where(eq(rides.id, rideId)).limit(1);
+    return row ? toView(row) : null;
+  }
+
+  async findViews(where: SQL | undefined, limit: number, tx: DbOrTx = this.db): Promise<RideView[]> {
+    const rows = await this.viewQuery(tx)
+      .where(where)
+      .orderBy(sql`${rides.requestedAt} DESC, ${rides.id} DESC`)
+      .limit(limit);
+    return rows.map(toView);
+  }
+
+  async activeRideIdForPassenger(userId: string, tx: DbOrTx = this.db): Promise<string | null> {
+    const [r] = await tx
+      .select({ id: rides.id })
+      .from(rides)
+      .where(and(eq(rides.passengerUserId, userId), inArray(rides.status, [...ACTIVE_RIDE_STATUSES])))
+      .limit(1);
+    return r?.id ?? null;
+  }
+
+  async activeRideIdForDriver(driverProfileId: string, tx: DbOrTx = this.db): Promise<string | null> {
+    const [r] = await tx
+      .select({ id: rides.id })
+      .from(rides)
+      .where(
+        and(eq(rides.driverProfileId, driverProfileId), inArray(rides.status, ['DRIVER_ASSIGNED', 'DRIVER_ARRIVED', 'IN_PROGRESS'])),
+      )
+      .limit(1);
+    return r?.id ?? null;
+  }
+
+  async driverUserId(driverProfileId: string): Promise<string | null> {
+    const [r] = await this.db
+      .select({ userId: driverProfiles.userId })
+      .from(driverProfiles)
+      .where(eq(driverProfiles.id, driverProfileId))
+      .limit(1);
+    return r?.userId ?? null;
+  }
+
+  async driverProfileIdOfUser(userId: string): Promise<string | null> {
+    const [r] = await this.db.select({ id: driverProfiles.id }).from(driverProfiles).where(eq(driverProfiles.userId, userId)).limit(1);
+    return r?.id ?? null;
+  }
+
+  async history(
+    tx: DbOrTx,
+    entry: { rideId: string; from: RideStatus | null; to: RideStatus; actor: RideActor; actorId?: string | null; metadata?: Record<string, unknown> },
+  ): Promise<void> {
+    await tx.insert(rideStatusHistory).values({
+      rideId: entry.rideId,
+      fromStatus: entry.from,
+      toStatus: entry.to,
+      actorType: entry.actor,
+      actorId: entry.actorId ?? null,
+      metadata: entry.metadata ?? {},
+    });
+  }
+
+  /** Requests a driver was offered and has not answered, for rides still searching. */
+  async pendingRequestsForDriver(driverProfileId: string): Promise<RideRequestDto[]> {
+    const attempts = await this.db
+      .select({ rideId: rideDispatchAttempts.rideId, distanceM: rideDispatchAttempts.distanceM, notifiedAt: rideDispatchAttempts.notifiedAt })
+      .from(rideDispatchAttempts)
+      .innerJoin(rides, eq(rides.id, rideDispatchAttempts.rideId))
+      .where(
+        and(
+          eq(rideDispatchAttempts.driverProfileId, driverProfileId),
+          isNull(rideDispatchAttempts.response),
+          eq(rides.status, 'SEARCHING'),
+        ),
+      )
+      .orderBy(rideDispatchAttempts.notifiedAt)
+      .limit(20);
+    if (attempts.length === 0) return [];
+    const views = await this.findViews(inArray(rides.id, attempts.map((a) => a.rideId)), attempts.length);
+    const byId = new Map(views.map((v) => [v.ride.id, v]));
+    return attempts.flatMap((a) => {
+      const v = byId.get(a.rideId);
+      return v ? [toRequestDto(v, a.distanceM, a.notifiedAt)] : [];
+    });
+  }
+
+  private viewQuery(tx: DbOrTx) {
+    return tx
+      .select({
+        ride: rides,
+        pickupLat: sql<number>`ST_Y(${rides.pickup}::geometry)`,
+        pickupLng: sql<number>`ST_X(${rides.pickup}::geometry)`,
+        dropoffLat: sql<number>`ST_Y(${rides.dropoff}::geometry)`,
+        dropoffLng: sql<number>`ST_X(${rides.dropoff}::geometry)`,
+        categoryName: vehicleCategories.name,
+        categoryCode: vehicleCategories.code,
+        currencyMinorUnit: currencies.minorUnit,
+        passengerFirstName: passengerUser.firstName,
+        passengerPhone: passengerUser.phoneE164,
+        driverUserId: driverProfiles.userId,
+        driverFirstName: driverUser.firstName,
+        driverPhone: driverUser.phoneE164,
+        vehicleMake: vehicles.make,
+        vehicleModel: vehicles.model,
+        vehicleColor: vehicles.color,
+        vehicleYear: vehicles.year,
+        vehiclePlate: vehicles.plateNumber,
+      })
+      .from(rides)
+      .innerJoin(vehicleCategories, eq(vehicleCategories.id, rides.vehicleCategoryId))
+      .innerJoin(currencies, eq(currencies.code, rides.currency))
+      .innerJoin(passengerUser, eq(passengerUser.id, rides.passengerUserId))
+      .leftJoin(driverProfiles, eq(driverProfiles.id, rides.driverProfileId))
+      .leftJoin(driverUser, eq(driverUser.id, driverProfiles.userId))
+      .leftJoin(vehicles, eq(vehicles.id, rides.vehicleId));
+  }
+}
+
+type ViewRow = {
+  ride: RideRow;
+  pickupLat: number;
+  pickupLng: number;
+  dropoffLat: number;
+  dropoffLng: number;
+  categoryName: Record<string, string>;
+  categoryCode: string;
+  currencyMinorUnit: number;
+  passengerFirstName: string | null;
+  passengerPhone: string;
+  driverUserId: string | null;
+  driverFirstName: string | null;
+  driverPhone: string | null;
+  vehicleMake: string | null;
+  vehicleModel: string | null;
+  vehicleColor: string | null;
+  vehicleYear: number | null;
+  vehiclePlate: string | null;
+};
+
+function toView(r: ViewRow): RideView {
+  return {
+    ride: r.ride,
+    pickupLat: Number(r.pickupLat),
+    pickupLng: Number(r.pickupLng),
+    dropoffLat: Number(r.dropoffLat),
+    dropoffLng: Number(r.dropoffLng),
+    categoryName: r.categoryName,
+    categoryCode: r.categoryCode,
+    currencyMinorUnit: r.currencyMinorUnit,
+    passengerFirstName: r.passengerFirstName,
+    passengerPhone: r.passengerPhone,
+    driverUserId: r.driverUserId,
+    driverFirstName: r.driverFirstName,
+    driverPhone: r.driverPhone,
+    vehicle:
+      r.vehicleMake && r.vehicleModel && r.vehicleColor && r.vehicleYear && r.vehiclePlate
+        ? { make: r.vehicleMake, model: r.vehicleModel, color: r.vehicleColor, year: r.vehicleYear, plateNumber: r.vehiclePlate }
+        : null,
+  };
+}
+
+const iso = (d: Date | null) => d?.toISOString() ?? null;
+
+export function toRideDto(v: RideView, viewer: 'PASSENGER' | 'DRIVER', driverState: DriverLiveState | null): RideDto {
+  const r = v.ride;
+  const status = r.status as RideStatus;
+  const contact = CONTACT_STATUSES.includes(status);
+  return {
+    id: r.id,
+    status,
+    cityId: r.cityId,
+    vehicleCategoryId: r.vehicleCategoryId,
+    categoryName: v.categoryName,
+    pickup: { lat: v.pickupLat, lng: v.pickupLng, address: r.pickupAddress },
+    dropoff: { lat: v.dropoffLat, lng: v.dropoffLng, address: r.dropoffAddress },
+    distanceM: r.distanceM,
+    durationS: r.durationS,
+    routePolyline: r.routePolyline,
+    currency: r.currency,
+    currencyMinorUnit: v.currencyMinorUnit,
+    suggestedMinor: r.suggestedFareMinor,
+    minimumFloorMinor: r.minimumFloorFareMinor,
+    maximumOfferMinor: r.maximumOfferFareMinor,
+    offerMinor: r.passengerOfferMinor,
+    agreedFareMinor: r.agreedFareMinor,
+    paymentMethod: r.paymentMethod as PaymentMethod,
+    requestedAt: r.requestedAt.toISOString(),
+    searchExpiresAt: status === 'SEARCHING' ? iso(r.searchExpiresAt) : null,
+    assignedAt: iso(r.assignedAt),
+    arrivedAt: iso(r.arrivedAt),
+    startedAt: iso(r.startedAt),
+    completedAt: iso(r.completedAt),
+    cancelledAt: iso(r.cancelledAt),
+    cancelledBy: r.cancelledBy as RideDto['cancelledBy'],
+    cancellationReason: r.cancellationReason,
+    actualDistanceM: r.actualDistanceM,
+    actualDurationS: r.actualDurationS,
+    viewer,
+    driver: r.driverProfileId
+      ? {
+          firstName: v.driverFirstName,
+          phoneE164: contact && viewer === 'PASSENGER' ? v.driverPhone : null,
+          vehicle: v.vehicle,
+          location:
+            contact && driverState && driverState.rideId === r.id
+              ? { lat: driverState.lat, lng: driverState.lng, heading: driverState.heading, at: driverState.at }
+              : null,
+        }
+      : null,
+    passenger:
+      viewer === 'DRIVER' || contact
+        ? { firstName: v.passengerFirstName, phoneE164: contact && viewer === 'DRIVER' ? v.passengerPhone : null }
+        : null,
+  };
+}
+
+export function toRequestDto(v: RideView, distanceToPickupM: number, notifiedAt: Date): RideRequestDto {
+  const r = v.ride;
+  return {
+    rideId: r.id,
+    pickup: { lat: v.pickupLat, lng: v.pickupLng, address: r.pickupAddress },
+    dropoff: { lat: v.dropoffLat, lng: v.dropoffLng, address: r.dropoffAddress },
+    distanceToPickupM,
+    tripDistanceM: r.distanceM,
+    tripDurationS: r.durationS,
+    offerMinor: r.passengerOfferMinor,
+    currency: r.currency,
+    currencyMinorUnit: v.currencyMinorUnit,
+    categoryName: v.categoryName,
+    passengerFirstName: v.passengerFirstName,
+    notifiedAt: notifiedAt.toISOString(),
+  };
+}

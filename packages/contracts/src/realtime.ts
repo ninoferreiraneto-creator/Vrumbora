@@ -1,4 +1,5 @@
 import type { AppMode, DriverStatus } from './enums.js';
+import type { RideRequestDto, RideStatus } from './rides.js';
 
 /** Envelope for every server → client WebSocket event. Clients dedupe by `id`. */
 export interface RealtimeEnvelope<T extends keyof ServerEvents = keyof ServerEvents> {
@@ -9,12 +10,21 @@ export interface RealtimeEnvelope<T extends keyof ServerEvents = keyof ServerEve
   data: ServerEvents[T];
 }
 
-/** Server → client events available in Phase 2. Extended in later phases. */
+/** Server → client events. Important state is always re-fetchable over REST. */
 export interface ServerEvents {
   'session.mode_changed': { mode: AppMode };
   'driver.approval_updated': { status: DriverStatus; reason?: string | null };
   'driver.document_reviewed': { documentId: string; status: 'APPROVED' | 'REJECTED'; reason?: string | null };
   'session.revoked': { reason: string };
+
+  /** Driver Mode: a ride you can accept. */
+  'ride.request.new': RideRequestDto;
+  /** Driver Mode: remove this request from the screen. */
+  'ride.request.withdrawn': { rideId: string; reason: 'TAKEN' | 'CANCELLED' | 'EXPIRED' | 'DECLINED' };
+  /** Both sides: the ride changed; refetch GET /v1/rides/:id for the full picture. */
+  'ride.status_changed': { rideId: string; status: RideStatus; at: string };
+  /** Passenger: live position of the assigned driver. */
+  'ride.driver_location': { rideId: string; lat: number; lng: number; heading: number | null; at: string };
 }
 
 export const REALTIME_NAMESPACE = '/realtime';

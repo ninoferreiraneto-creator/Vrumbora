@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter } from 'node:events';
-import type { AppMode, DriverStatus } from '@vrumbora/contracts';
+import type { AppMode, DriverStatus, RideRequestDto, RideStatus } from '@vrumbora/contracts';
 
 /**
  * In-process domain events. Modules publish facts ("mode changed") without knowing
@@ -22,6 +22,23 @@ export interface DomainEvents {
     documentId: string;
     status: 'APPROVED' | 'REJECTED';
     reason?: string | null;
+  };
+  /** A nearby driver is offered a ride. */
+  'ride.request.offered': { driverProfileId: string; request: RideRequestDto };
+  'ride.request.withdrawn': {
+    rideId: string;
+    driverProfileIds: string[];
+    reason: 'TAKEN' | 'CANCELLED' | 'EXPIRED' | 'DECLINED';
+  };
+  /** Passenger and driver (when assigned) must refresh the ride. */
+  'ride.status_changed': { rideId: string; status: RideStatus; at: string; userIds: string[] };
+  'ride.driver_location': {
+    rideId: string;
+    passengerUserId: string;
+    lat: number;
+    lng: number;
+    heading: number | null;
+    at: string;
   };
 }
 

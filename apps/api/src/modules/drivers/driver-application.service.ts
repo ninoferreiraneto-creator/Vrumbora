@@ -13,6 +13,7 @@ import {
 import { and, count, eq, isNull, lt } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { AppError } from '../../common/errors/app-error.js';
+import { isUniqueViolation } from '../../common/errors/pg-errors.js';
 import { DomainEventBus } from '../../common/events/domain-events.js';
 import { ENV, type Env } from '../../env/env.js';
 import { DB, type Database } from '../../infrastructure/database/database.module.js';
@@ -40,12 +41,6 @@ const UPLOAD_URL_TTL_SEC = 300;
 const MAX_LIVE_VEHICLES = 3;
 /** Unfinished upload tickets a driver may hold at once (abuse guard). */
 const MAX_PENDING_UPLOADS = 10;
-
-const isUniqueViolation = (e: unknown, constraint: string) => {
-  const err = e as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } };
-  const c = err.cause ?? err;
-  return c.code === '23505' && c.constraint_name === constraint;
-};
 
 /** Applicant side of driver onboarding: any signed-in user may apply, in either mode. */
 @Injectable()

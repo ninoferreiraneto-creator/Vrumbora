@@ -5,6 +5,20 @@ import type { Redis } from 'ioredis';
 import { DB, type Database } from '../../infrastructure/database/database.module.js';
 import { driverProfiles } from '../../infrastructure/database/schema/index.js';
 import { REDIS } from '../../infrastructure/redis/redis.module.js';
+import { KycRepository, vehicleEligibility } from './kyc.repository.js';
+
+export interface DispatchProfile {
+  driverProfileId: string;
+  userId: string;
+  cityId: string;
+  status: DriverStatus;
+  vehicle: { id: string; vehicleCategoryId: string; make: string; model: string; color: string; year: number; plateNumber: string } | null;
+  /**
+   * Ride categories the active vehicle may serve today: its own category plus the cheaper
+   * ones it also qualifies for (a Comfort car can take an Economy ride, not the reverse).
+   */
+  categoryIds: string[];
+}
 
 export interface DriverSummary {
   driverProfileId: string;
@@ -23,7 +37,35 @@ export class DriversFacade {
   constructor(
     @Inject(DB) private readonly db: Database,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly kyc: KycRepository,
   ) {}
+
+  /** Everything dispatch needs to know about a driver who wants to go online. */
+  async getDispatchProfile(userId: string): Promise<DispatchProfile | null> {
+    const profile = await this.kyc.findProfileByUser(userId);
+    if (!profile) return null;
+    const snap = await this.kyc.snapshot(profile.id);
+    if (!snap) return null;
+    const v = snap.vehicles.find((x) => x.id === profile.activeVehicleId && x.status === 'APPROVED') ?? null;
+    let categoryIds: string[] = [];
+    if (v) {
+      const eligible = vehicleEligibility(v, snap).map((c) => c.id);
+      const ownIndex = snap.categories.findIndex((c) => c.id === v.vehicleCategoryId);
+      if (ownIndex >= 0 && eligible.includes(v.vehicleCategoryId)) {
+        categoryIds = snap.categories.slice(0, ownIndex + 1).map((c) => c.id).filter((id) => eligible.includes(id));
+      }
+    }
+    return {
+      driverProfileId: profile.id,
+      userId,
+      cityId: profile.cityId,
+      status: profile.status as DriverStatus,
+      vehicle: v
+        ? { id: v.id, vehicleCategoryId: v.vehicleCategoryId, make: v.make, model: v.model, color: v.color, year: v.year, plateNumber: v.plateNumber }
+        : null,
+      categoryIds,
+    };
+  }
 
   /** Cached driver status for a user (null if they never applied). */
   async getDriverSummary(userId: string): Promise<DriverSummary | null> {

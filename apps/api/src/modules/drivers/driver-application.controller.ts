@@ -14,12 +14,9 @@ import {
   type StartDriverApplicationDto,
   type VehicleDto,
 } from '@vrumbora/contracts';
-import { z } from 'zod';
 import { CurrentUser, type UserPrincipal } from '../../common/auth/auth-context.js';
-import { ZodPipe } from '../../common/validation/zod.pipe.js';
+import { UuidParam, ZodPipe } from '../../common/validation/zod.pipe.js';
 import { DriverApplicationService } from './driver-application.service.js';
-
-export const UuidParam = new ZodPipe(z.uuid());
 
 /**
  * "Become a driver". Open to any signed-in user in either mode: applying does not

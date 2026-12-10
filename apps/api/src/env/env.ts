@@ -48,6 +48,13 @@ const EnvSchema = z
     S3_SSE: z.enum(['none', 'AES256', 'aws:kms']).default('none'),
     KYC_MAX_UPLOAD_BYTES: z.coerce.number().int().min(100_000).default(10 * 1024 * 1024),
 
+    // Road distance/duration for fares. `estimate` (straight line × detour factor) is for
+    // development and tests only; production must use a real routing provider.
+    ROUTING_PROVIDER: z.enum(['google', 'estimate']).default('estimate'),
+    GOOGLE_MAPS_API_KEY: z.string().optional(),
+    // Dispatch timers (ring expansion, search timeout). Off in tests, which drive time themselves.
+    DISPATCH_POLL_MS: z.coerce.number().int().min(200).max(10_000).default(1000),
+
     DATA_ENCRYPTION_KEY_B64: z
       .string()
       .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64-encoded'),
@@ -59,6 +66,16 @@ const EnvSchema = z
         path: ['OTP_DEFAULT_PROVIDER'],
         message: 'the console OTP provider is not allowed in production',
       });
+    }
+    if (env.NODE_ENV === 'production' && env.ROUTING_PROVIDER !== 'google') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ROUTING_PROVIDER'],
+        message: 'fares in production must use real road routes (set ROUTING_PROVIDER=google)',
+      });
+    }
+    if (env.ROUTING_PROVIDER === 'google' && !env.GOOGLE_MAPS_API_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['GOOGLE_MAPS_API_KEY'], message: 'is required when ROUTING_PROVIDER=google' });
     }
   });
 

@@ -29,6 +29,7 @@
     "@socket.io/redis-adapter": "^8.3.0",
     "@vrumbora/contracts": "workspace:*",
     "@vrumbora/i18n": "workspace:*",
+    "@vrumbora/money": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "helmet": "^9.0.0",
     "ioredis": "^6.1.1",

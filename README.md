@@ -11,7 +11,7 @@ Accessible, affordable, internationally scalable ride-hailing platform.
 | Integer money maths | TypeScript | `packages/money` |
 | Translations (en, pt) | TypeScript | `packages/i18n` |
 
-Architecture: [`docs/PHASE-1-ARCHITECTURE.md`](docs/PHASE-1-ARCHITECTURE.md) · Foundation: [`docs/PHASE-2-FOUNDATION.md`](docs/PHASE-2-FOUNDATION.md) · Driver onboarding & KYC: [`docs/PHASE-3-DRIVER-KYC.md`](docs/PHASE-3-DRIVER-KYC.md)
+Architecture: [`docs/PHASE-1-ARCHITECTURE.md`](docs/PHASE-1-ARCHITECTURE.md) · Foundation: [`docs/PHASE-2-FOUNDATION.md`](docs/PHASE-2-FOUNDATION.md) · Driver onboarding & KYC: [`docs/PHASE-3-DRIVER-KYC.md`](docs/PHASE-3-DRIVER-KYC.md) · Rides, pricing & dispatch: [`docs/PHASE-4-RIDES.md`](docs/PHASE-4-RIDES.md)
 
 ## Quick start (local)
 
