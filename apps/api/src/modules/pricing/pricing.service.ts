@@ -374,6 +374,8 @@ function ruleColumns(r: PricingRuleInput) {
     maxCandidatesPerRing: r.maxCandidatesPerRing,
     maxCounterOffersPerDriver: r.maxCounterOffersPerDriver,
     counterOfferTtlSec: r.counterOfferTtlSec,
+    favoritePriorityWindowSec: r.favoritePriorityWindowSec,
+    favoriteMaxPickupM: r.favoriteMaxPickupM,
     notes: r.notes ?? null,
   };
 }
@@ -423,6 +425,8 @@ function toRuleDto(row: { rule: PricingRuleRow; code: string; minorUnit: number 
     maxCandidatesPerRing: r.maxCandidatesPerRing,
     maxCounterOffersPerDriver: r.maxCounterOffersPerDriver,
     counterOfferTtlSec: r.counterOfferTtlSec,
+    favoritePriorityWindowSec: r.favoritePriorityWindowSec,
+    favoriteMaxPickupM: r.favoriteMaxPickupM,
     ...(r.notes ? { notes: r.notes } : {}),
     createdAt: r.createdAt.toISOString(),
     activatedAt: r.activatedAt?.toISOString() ?? null,

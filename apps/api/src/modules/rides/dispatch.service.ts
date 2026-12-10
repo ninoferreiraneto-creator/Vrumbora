@@ -6,6 +6,8 @@ import { ENV, type Env } from '../../env/env.js';
 import { DB, type Database } from '../../infrastructure/database/database.module.js';
 import { rideDispatchAttempts, rideOffers, rides } from '../../infrastructure/database/schema/index.js';
 import { REDIS } from '../../infrastructure/redis/redis.module.js';
+import { haversineM } from '../../infrastructure/routing/routing.js';
+import { FavoritesFacade } from '../favorites/index.js';
 import { DriverLocationStore } from '../location/index.js';
 import { PricingService } from '../pricing/index.js';
 import { RidesRepository, toRequestDto } from './rides.repository.js';
@@ -17,7 +19,13 @@ const QUOTE_PURGE_EVERY_MS = 60 * 60 * 1000;
 const OFFER_END = { TAKEN: 'SUPERSEDED', CANCELLED: 'WITHDRAWN', EXPIRED: 'EXPIRED' } as const;
 
 /**
- * Public dispatch (architecture §6.3, phase 2 only: favourites come in Phase 6).
+ * Two-phase dispatch (architecture §6.3).
+ *
+ * 1. PRIORITY_FAVORITES: the passenger's trusted drivers who are online, free, in the right
+ *    category and close enough get the request alone, for a short window (e.g. 25 s). If all
+ *    of them decline, the window ends at once; the passenger may also skip it.
+ * 2. PUBLIC_DISPATCH: below. The search window is extended by the priority window, so
+ *    trusted drivers never eat into the time everyone else gets.
  *
  * A request is offered to the closest available drivers inside a first ring (e.g. 2 km).
  * If nobody accepts before the ring times out, the next, wider ring is tried, then the last
@@ -41,6 +49,7 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
     private readonly pricing: PricingService,
     private readonly repo: RidesRepository,
     private readonly events: DomainEventBus,
+    private readonly favorites: FavoritesFacade,
   ) {}
 
   onModuleInit(): void {
@@ -97,16 +106,106 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
     return handled;
   }
 
-  /** Next step for a searching ride: a wider ring, or the end of the search. */
+  /**
+   * Starts the search for a new request: trusted drivers first when any are eligible,
+   * otherwise straight to the first public ring.
+   */
+  async startSearch(rideId: string, now = new Date()): Promise<void> {
+    const view = await this.repo.findView(rideId);
+    if (!view || view.ride.status !== 'SEARCHING') return;
+    const r = view.ride;
+    const rule = await this.pricing.getRule(r.pricingRuleId);
+    if (!rule) throw new Error(`Ride ${rideId} has no pricing rule`);
+
+    const [trusted, ownProfile] = await Promise.all([
+      this.favorites.priorityDriverIds(r.passengerUserId),
+      this.repo.driverProfileIdOfUser(r.passengerUserId),
+    ]);
+    const pickup = { lat: view.pickupLat, lng: view.pickupLng };
+    const eligible: { driverProfileId: string; distanceM: number }[] = [];
+    for (const id of trusted) {
+      if (id === ownProfile) continue;
+      const s = await this.store.get(id);
+      if (!s || s.status !== 'AVAILABLE' || s.cityId !== r.cityId || !s.categoryIds.includes(r.vehicleCategoryId)) continue;
+      const distanceM = Math.round(haversineM(pickup, { lat: s.lat, lng: s.lng }));
+      if (distanceM <= rule.favoriteMaxPickupM) eligible.push({ driverProfileId: id, distanceM });
+    }
+    if (eligible.length === 0) {
+      await this.runRing(rideId, 0, now);
+      return;
+    }
+
+    const windowMs = rule.favoritePriorityWindowSec * 1000;
+    const deadline = new Date(now.getTime() + windowMs);
+    const offered = await this.db.transaction(async (tx) => {
+      const moved = await tx
+        .update(rides)
+        .set({
+          dispatchPhase: 'PRIORITY_FAVORITES',
+          dispatchDeadlineAt: deadline,
+          searchExpiresAt: sql`${rides.searchExpiresAt} + make_interval(secs => ${rule.favoritePriorityWindowSec})`,
+        })
+        .where(and(eq(rides.id, rideId), eq(rides.status, 'SEARCHING')))
+        .returning({ id: rides.id });
+      if (moved.length === 0) return [];
+      return tx
+        .insert(rideDispatchAttempts)
+        .values(
+          eligible.map((d) => ({
+            rideId,
+            driverProfileId: d.driverProfileId,
+            phase: 'PRIORITY_FAVORITES',
+            ring: 0,
+            radiusM: rule.favoriteMaxPickupM,
+            distanceM: d.distanceM,
+            notifiedAt: now,
+          })),
+        )
+        .onConflictDoNothing()
+        .returning({ driverProfileId: rideDispatchAttempts.driverProfileId, distanceM: rideDispatchAttempts.distanceM });
+    });
+    if (offered.length === 0) {
+      await this.runRing(rideId, 0, now);
+      return;
+    }
+    await this.schedule(rideId, deadline);
+    const fresh = (await this.repo.findView(rideId)) ?? view;
+    for (const o of offered) {
+      this.events.publish('ride.request.offered', {
+        driverProfileId: o.driverProfileId,
+        request: toRequestDto(fresh, o.distanceM, now, undefined, true),
+      });
+    }
+  }
+
+  /** Runs the next step now instead of waiting for the timer (early exit, passenger skip). */
+  async advanceNow(rideId: string, now = new Date()): Promise<void> {
+    if ((await this.redis.zrem(TIMERS_KEY, rideId)) !== 1) return; // someone else is on it
+    await this.advance(rideId, now);
+  }
+
+  /** Next step for a searching ride: the public phase, a wider ring, or the end of the search. */
   private async advance(rideId: string, now: Date): Promise<void> {
     const [ride] = await this.db
-      .select({ status: rides.status, ring: rides.dispatchRing, searchExpiresAt: rides.searchExpiresAt })
+      .select({
+        status: rides.status,
+        ring: rides.dispatchRing,
+        phase: rides.dispatchPhase,
+        searchExpiresAt: rides.searchExpiresAt,
+        passengerUserId: rides.passengerUserId,
+      })
       .from(rides)
       .where(eq(rides.id, rideId))
       .limit(1);
     if (!ride || ride.status !== 'SEARCHING') return;
     if (!ride.searchExpiresAt || now >= ride.searchExpiresAt) {
       await this.expire(rideId, now);
+      return;
+    }
+    if (ride.phase === 'PRIORITY_FAVORITES') {
+      // Trusted drivers who have not answered keep the request on screen; everyone else nearby now sees it too.
+      this.events.publish('ride.phase_changed', { rideId, passengerUserId: ride.passengerUserId, phase: 'PUBLIC_DISPATCH' });
+      await this.runRing(rideId, 0, now);
       return;
     }
     await this.runRing(rideId, ride.ring + 1, now);
@@ -156,7 +255,7 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
     const offered = await this.db.transaction(async (tx) => {
       const moved = await tx
         .update(rides)
-        .set({ dispatchRing: ringIndex, dispatchDeadlineAt: deadline })
+        .set({ dispatchPhase: 'PUBLIC_DISPATCH', dispatchRing: ringIndex, dispatchDeadlineAt: deadline })
         .where(and(eq(rides.id, rideId), eq(rides.status, 'SEARCHING')))
         .returning({ id: rides.id });
       if (moved.length === 0 || chosen.length === 0) return [];
@@ -185,6 +284,7 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
             distanceM: sql`excluded.distance_m`,
           },
           setWhere: sql`${rideDispatchAttempts.response} IN ('IGNORED','TOO_LATE')`,
+          // (phase stays as first offered: the dispatch log shows who had the head start)
         })
         .returning({ driverProfileId: rideDispatchAttempts.driverProfileId, distanceM: rideDispatchAttempts.distanceM });
     });

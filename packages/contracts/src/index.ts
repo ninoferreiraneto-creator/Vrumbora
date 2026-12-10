@@ -8,3 +8,4 @@ export * from './realtime.js';
 export * from './drivers.js';
 export * from './pricing.js';
 export * from './rides.js';
+export * from './favorites.js';

@@ -75,9 +75,13 @@ export function PassengerNegotiation({ ride, onChanged }: { ride: RideDto; onCha
         return (
           <Card key={o.id} highlight={colors.brand}>
             <View style={styles.offerHead}>
-              <Text style={styles.driver}>{o.driver.firstName ?? t('modes.driver')}</Text>
+              <Text style={styles.driver}>
+                {o.driver.isFavorite ? '★ ' : ''}
+                {o.driver.firstName ?? t('modes.driver')}
+              </Text>
               <Text style={styles.amount}>{money(o.amountMinor)}</Text>
             </View>
+            {o.driver.isFavorite ? <Body muted>{t('trust.yourTrustedDriver')}</Body> : null}
             {o.driver.vehicle ? (
               <Body muted>
                 {t('passenger.vehicle', {

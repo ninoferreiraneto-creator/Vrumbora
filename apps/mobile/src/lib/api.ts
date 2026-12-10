@@ -1,6 +1,14 @@
 import type {
   ActiveRideResponse,
   CreateRideInput,
+  CreateTrustedContactInput,
+  DriverPreferencesDto,
+  DriverPreferencesInput,
+  FavoriteDriverDto,
+  FavoriteShareDto,
+  TrustedCircleResponse,
+  TrustedContactDto,
+  UpdateTrustedContactInput,
   DriverAvailabilityDto,
   FareQuoteRequest,
   FareQuoteResponse,
@@ -194,6 +202,51 @@ class ApiClient {
   cancelRide(id: string, reason?: string) {
     return this.request<RideDto>('POST', `/v1/rides/${id}/cancel`, reason ? { reason } : {});
   }
+  skipPriority(id: string) {
+    return this.request<RideDto>('POST', `/v1/rides/${id}/skip-priority`);
+  }
+  saveFavorite(rideId: string) {
+    return this.request<FavoriteDriverDto>('POST', `/v1/rides/${rideId}/favorite`);
+  }
+
+  // Trusted network
+  favorites() {
+    return this.request<FavoriteDriverDto[]>('GET', '/v1/favorites');
+  }
+  removeFavorite(id: string) {
+    return this.request<void>('DELETE', `/v1/favorites/${id}`);
+  }
+  shareFavorite(id: string, trustedContactId: string) {
+    return this.request<void>('POST', `/v1/favorites/${id}/shares`, { trustedContactId });
+  }
+  favoriteShares() {
+    return this.request<FavoriteShareDto[]>('GET', '/v1/favorite-shares');
+  }
+  respondShare(id: string, accept: boolean) {
+    return this.request<void>('POST', `/v1/favorite-shares/${id}/respond`, { accept });
+  }
+  trustedCircle() {
+    return this.request<TrustedCircleResponse>('GET', '/v1/trusted-contacts');
+  }
+  addTrustedContact(body: CreateTrustedContactInput) {
+    return this.request<TrustedContactDto>('POST', '/v1/trusted-contacts', body);
+  }
+  updateTrustedContact(id: string, body: UpdateTrustedContactInput) {
+    return this.request<TrustedContactDto>('PATCH', `/v1/trusted-contacts/${id}`, body);
+  }
+  removeTrustedContact(id: string) {
+    return this.request<void>('DELETE', `/v1/trusted-contacts/${id}`);
+  }
+  respondInvitation(id: string, accept: boolean) {
+    return this.request<void>('POST', `/v1/trusted-contacts/${id}/respond`, { accept });
+  }
+  driverPreferences() {
+    return this.request<DriverPreferencesDto>('GET', '/v1/driver/preferences');
+  }
+  setDriverPreferences(body: DriverPreferencesInput) {
+    return this.request<DriverPreferencesDto>('PATCH', '/v1/driver/preferences', body);
+  }
+
   raiseOffer(id: string, amountMinor: number) {
     return this.request<RideDto>('POST', `/v1/rides/${id}/offer`, { amountMinor });
   }

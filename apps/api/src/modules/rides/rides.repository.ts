@@ -121,7 +121,12 @@ export class RidesRepository {
   /** Requests a driver was offered and has not answered (or countered), for rides still searching. */
   async pendingRequestsForDriver(driverProfileId: string): Promise<RideRequestDto[]> {
     const attempts = await this.db
-      .select({ rideId: rideDispatchAttempts.rideId, distanceM: rideDispatchAttempts.distanceM, notifiedAt: rideDispatchAttempts.notifiedAt })
+      .select({
+        rideId: rideDispatchAttempts.rideId,
+        distanceM: rideDispatchAttempts.distanceM,
+        notifiedAt: rideDispatchAttempts.notifiedAt,
+        phase: rideDispatchAttempts.phase,
+      })
       .from(rideDispatchAttempts)
       .innerJoin(rides, eq(rides.id, rideDispatchAttempts.rideId))
       .where(
@@ -139,7 +144,7 @@ export class RidesRepository {
     const counters = await this.counterStates(attempts.map((a) => a.rideId), driverProfileId);
     return attempts.flatMap((a) => {
       const v = byId.get(a.rideId);
-      return v ? [toRequestDto(v, a.distanceM, a.notifiedAt, counters.get(a.rideId))] : [];
+      return v ? [toRequestDto(v, a.distanceM, a.notifiedAt, counters.get(a.rideId), a.phase === 'PRIORITY_FAVORITES')] : [];
     });
   }
 
@@ -286,6 +291,9 @@ export function toRideDto(v: RideView, viewer: 'PASSENGER' | 'DRIVER', driverSta
     paymentMethod: r.paymentMethod as PaymentMethod,
     requestedAt: r.requestedAt.toISOString(),
     searchExpiresAt: status === 'SEARCHING' ? iso(r.searchExpiresAt) : null,
+    dispatchPhase: status === 'SEARCHING' ? (r.dispatchPhase as RideDto['dispatchPhase']) : null,
+    priorityEndsAt: status === 'SEARCHING' && r.dispatchPhase === 'PRIORITY_FAVORITES' ? iso(r.dispatchDeadlineAt) : null,
+    assignedVia: r.assignedVia as RideDto['assignedVia'],
     assignedAt: iso(r.assignedAt),
     arrivedAt: iso(r.arrivedAt),
     startedAt: iso(r.startedAt),
@@ -321,7 +329,13 @@ export interface CounterState {
 }
 const NO_COUNTERS: CounterState = { used: 0, latest: null };
 
-export function toRequestDto(v: RideView, distanceToPickupM: number, notifiedAt: Date, counters: CounterState = NO_COUNTERS): RideRequestDto {
+export function toRequestDto(
+  v: RideView,
+  distanceToPickupM: number,
+  notifiedAt: Date,
+  counters: CounterState = NO_COUNTERS,
+  isFavorite = false,
+): RideRequestDto {
   const r = v.ride;
   return {
     rideId: r.id,
@@ -336,6 +350,7 @@ export function toRequestDto(v: RideView, distanceToPickupM: number, notifiedAt:
     categoryName: v.categoryName,
     passengerFirstName: v.passengerFirstName,
     notifiedAt: notifiedAt.toISOString(),
+    isFavorite,
     maximumOfferMinor: r.maximumOfferFareMinor,
     roundingIncrementMinor: v.roundingIncrementMinor,
     countersLeft: Math.max(0, v.maxCounterOffersPerDriver - counters.used),

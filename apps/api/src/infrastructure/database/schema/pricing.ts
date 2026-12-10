@@ -75,6 +75,10 @@ export const cityPricingRules = pgTable(
     maxCounterOffersPerDriver: smallint('max_counter_offers_per_driver').notNull().default(1),
     /** How long a driver's counter-offer stays open for the passenger. */
     counterOfferTtlSec: smallint('counter_offer_ttl_sec').notNull().default(30),
+    /** Exclusive head start for the passenger's trusted drivers (seconds). */
+    favoritePriorityWindowSec: smallint('favorite_priority_window_sec').notNull().default(25),
+    /** Trusted drivers further than this from the pickup do not get the head start. */
+    favoriteMaxPickupM: integer('favorite_max_pickup_m').notNull().default(5000),
     status: text('status').notNull().default('DRAFT'),
     notes: text('notes'),
     createdByAdminId: uuid('created_by_admin_id'),
@@ -99,6 +103,10 @@ export const cityPricingRules = pgTable(
     check(
       'city_pricing_rules_negotiation_chk',
       sql`${t.maxCounterOffersPerDriver} BETWEEN 0 AND 5 AND ${t.counterOfferTtlSec} BETWEEN 10 AND 120`,
+    ),
+    check(
+      'city_pricing_rules_favorites_chk',
+      sql`${t.favoritePriorityWindowSec} BETWEEN 10 AND 60 AND ${t.favoriteMaxPickupM} BETWEEN 500 AND 20000`,
     ),
     check(
       'city_pricing_rules_lifecycle_chk',

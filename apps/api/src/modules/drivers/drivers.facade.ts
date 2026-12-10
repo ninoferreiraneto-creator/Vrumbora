@@ -94,6 +94,31 @@ export class DriversFacade {
     return summary?.status === DriverStatus.APPROVED;
   }
 
+  /** Whether passengers may save this driver as trusted, and recommend them to others. */
+  async favoritePreferences(driverProfileId: string): Promise<{ acceptsFavorites: boolean; acceptsSharedFavorites: boolean } | null> {
+    const [row] = await this.db
+      .select({ acceptsFavorites: driverProfiles.acceptsFavorites, acceptsSharedFavorites: driverProfiles.acceptsSharedFavorites })
+      .from(driverProfiles)
+      .where(eq(driverProfiles.id, driverProfileId))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async setFavoritePreferences(
+    driverProfileId: string,
+    input: { acceptsFavorites?: boolean; acceptsSharedFavorites?: boolean },
+  ): Promise<void> {
+    if (input.acceptsFavorites === undefined && input.acceptsSharedFavorites === undefined) return;
+    await this.db
+      .update(driverProfiles)
+      .set({
+        ...(input.acceptsFavorites !== undefined ? { acceptsFavorites: input.acceptsFavorites } : {}),
+        ...(input.acceptsSharedFavorites !== undefined ? { acceptsSharedFavorites: input.acceptsSharedFavorites } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(driverProfiles.id, driverProfileId));
+  }
+
   async invalidate(userId: string): Promise<void> {
     await this.redis.del(cacheKey(userId));
   }

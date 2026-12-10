@@ -12,6 +12,7 @@ import {
   users,
   vehicles,
 } from '../../infrastructure/database/schema/index.js';
+import { FavoritesFacade } from '../favorites/index.js';
 import { PricingService } from '../pricing/index.js';
 import { DispatchService } from './dispatch.service.js';
 import { RidesRepository, toRequestDto } from './rides.repository.js';
@@ -39,6 +40,7 @@ export class NegotiationService {
     private readonly pricing: PricingService,
     private readonly dispatch: DispatchService,
     private readonly events: DomainEventBus,
+    private readonly favorites: FavoritesFacade,
   ) {}
 
   // ---- Passenger -------------------------------------------------------------------------
@@ -97,7 +99,7 @@ export class NegotiationService {
     if (ride.passengerUserId !== userId) throw new AppError(ErrorCode.NOT_FOUND);
     await this.expireStale(rideId, now);
     if (ride.status !== 'SEARCHING') return [];
-    return this.offerDtos(and(eq(rideOffers.rideId, rideId), eq(rideOffers.kind, 'DRIVER_COUNTER'), eq(rideOffers.status, 'ACTIVE')));
+    return this.offerDtos(userId, and(eq(rideOffers.rideId, rideId), eq(rideOffers.kind, 'DRIVER_COUNTER'), eq(rideOffers.status, 'ACTIVE')));
   }
 
   async acceptOffer(userId: string, rideId: string, offerId: string, now = new Date()): Promise<RideDto> {
@@ -119,7 +121,7 @@ export class NegotiationService {
       await this.close(rideId, offerId, 'WITHDRAWN', now, userId, offer.driverProfileId!);
       throw new AppError(ErrorCode.OFFER_NOT_FOUND);
     }
-    const attemptId = await this.rides.openAttempt(offer.driverProfileId!, rideId);
+    const { id: attemptId } = await this.rides.openAttempt(offer.driverProfileId!, rideId);
     await this.rides.assign({
       rideId,
       driverProfileId: offer.driverProfileId!,
@@ -196,7 +198,7 @@ export class NegotiationService {
     for (const id of replaced) {
       this.events.publish('ride.offer.closed', { rideId, offerId: id, status: 'WITHDRAWN', userIds: [passengerUserId], driverProfileIds: [] });
     }
-    const [dto] = await this.offerDtos(eq(rideOffers.id, offerId));
+    const [dto] = await this.offerDtos(passengerUserId, eq(rideOffers.id, offerId));
     this.events.publish('ride.offer.countered', { passengerUserId, offer: dto! });
     return this.requestFor(driverProfileId, rideId);
   }
@@ -264,7 +266,7 @@ export class NegotiationService {
       );
   }
 
-  private async offerDtos(where: SQL | undefined): Promise<RideOfferDto[]> {
+  private async offerDtos(passengerUserId: string, where: SQL | undefined): Promise<RideOfferDto[]> {
     const rows = await this.db
       .select({
         offer: rideOffers,
@@ -280,6 +282,7 @@ export class NegotiationService {
       .leftJoin(vehicles, eq(vehicles.id, driverProfiles.activeVehicleId))
       .where(where)
       .orderBy(asc(rideOffers.amountMinor), asc(rideOffers.createdAt));
+    const trusted = await this.favorites.trustedAmong(passengerUserId, rows.map((r) => r.offer.driverProfileId!));
     return rows.map((r) => ({
       id: r.offer.id,
       rideId: r.offer.rideId,
@@ -291,6 +294,7 @@ export class NegotiationService {
       driver: {
         firstName: r.firstName,
         vehicle: r.make && r.model && r.color && r.year ? { make: r.make, model: r.model, color: r.color, year: r.year } : null,
+        isFavorite: trusted.has(r.offer.driverProfileId!),
       },
     }));
   }

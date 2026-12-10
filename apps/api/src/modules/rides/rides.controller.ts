@@ -9,6 +9,7 @@ import {
   type ActiveRideResponse,
   type CancelRideInput,
   type CreateRideInput,
+  type FavoriteDriverDto,
   type DriverAvailabilityDto,
   type DriverAvailabilityInput,
   type LocationBatchInput,
@@ -58,6 +59,21 @@ export class RidesController {
     @Body(new ZodPipe(CancelRideSchema)) dto: CancelRideInput,
   ): Promise<RideDto> {
     return this.rides.cancelByPassenger(user.userId, id, dto.reason);
+  }
+
+  /** Stop waiting for trusted drivers: everyone nearby sees the request now. */
+  @Post(':id/skip-priority')
+  @HttpCode(200)
+  @RequireMode(AppMode.PASSENGER)
+  skipPriority(@CurrentUser() user: UserPrincipal, @Param('id', UuidParam) id: string): Promise<RideDto> {
+    return this.rides.skipPriority(user.userId, id);
+  }
+
+  /** Save this completed ride's driver as a trusted driver. */
+  @Post(':id/favorite')
+  @RequireMode(AppMode.PASSENGER)
+  saveFavorite(@CurrentUser() user: UserPrincipal, @Param('id', UuidParam) id: string): Promise<FavoriteDriverDto> {
+    return this.rides.saveFavorite(user.userId, id);
   }
 
   /** Raise the offer while searching (only up, at most the quote's maximum). */

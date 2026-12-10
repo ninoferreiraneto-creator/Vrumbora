@@ -68,6 +68,11 @@ export interface RideDto {
   paymentMethod: PaymentMethod;
   requestedAt: string;
   searchExpiresAt: string | null;
+  /** While searching: trusted drivers first, then everyone nearby. */
+  dispatchPhase: 'PRIORITY_FAVORITES' | 'PUBLIC_DISPATCH' | null;
+  /** End of the trusted drivers' head start (PRIORITY_FAVORITES only). */
+  priorityEndsAt: string | null;
+  assignedVia: 'FAVORITE_PRIORITY' | 'PUBLIC_ACCEPT' | 'COUNTER_OFFER' | null;
   assignedAt: string | null;
   arrivedAt: string | null;
   startedAt: string | null;
@@ -101,6 +106,8 @@ export interface RideRequestDto {
   categoryName: Record<string, string>;
   passengerFirstName: string | null;
   notifiedAt: string;
+  /** This passenger saved you as a trusted driver (you got a head start). */
+  isFavorite: boolean;
   /** Negotiation: a counter-offer must be above offerMinor, at most this, in steps of roundingIncrementMinor. */
   maximumOfferMinor: number;
   roundingIncrementMinor: number;
@@ -139,6 +146,8 @@ export interface RideOfferDto {
   driver: {
     firstName: string | null;
     vehicle: { make: string; model: string; color: string; year: number } | null;
+    /** One of your trusted drivers. */
+    isFavorite: boolean;
   };
 }
 
@@ -214,5 +223,5 @@ export interface AdminRideDetail {
   pricingRuleVersion: number;
   history: { fromStatus: string | null; toStatus: string; actorType: string; createdAt: string; metadata: Record<string, unknown> }[];
   offers: { kind: OfferKind; amountMinor: number; status: OfferStatus; driverName: string | null; createdAt: string; closedAt: string | null }[];
-  attempts: { driverProfileId: string; driverName: string | null; ring: number; radiusM: number; distanceM: number; notifiedAt: string; response: string | null; respondedAt: string | null }[];
+  attempts: { driverProfileId: string; driverName: string | null; phase: string; ring: number; radiusM: number; distanceM: number; notifiedAt: string; response: string | null; respondedAt: string | null }[];
 }
