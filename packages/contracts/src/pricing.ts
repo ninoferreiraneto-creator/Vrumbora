@@ -83,6 +83,10 @@ export const PricingRuleInputSchema = z
     maxCounterOffersPerDriver: z.number().int().min(0).max(5).default(1),
     /** How long a counter-offer stays open for the passenger. */
     counterOfferTtlSec: z.number().int().min(10).max(120).default(30),
+    /** Exclusive head start for the passenger's trusted drivers. */
+    favoritePriorityWindowSec: z.number().int().min(10).max(60).default(25),
+    /** Trusted drivers further than this from the pickup do not get the head start. */
+    favoriteMaxPickupM: z.number().int().min(500).max(20_000).default(5000),
     notes: z.string().trim().max(500).optional(),
   })
   .refine((r) => r.dispatchRadiiM.every((v, i, a) => i === 0 || v > a[i - 1]!), {

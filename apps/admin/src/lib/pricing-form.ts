@@ -22,6 +22,8 @@ export const INT_FIELDS = [
   ['maxCandidatesPerRing', 'maxCandidates'],
   ['maxCounterOffersPerDriver', 'maxCounters'],
   ['counterOfferTtlSec', 'counterTtl'],
+  ['favoritePriorityWindowSec', 'favoriteWindow'],
+  ['favoriteMaxPickupM', 'favoriteMaxPickup'],
 ] as const;
 
 const toMajor = (minor: number, unit: number) => String(minor / 10 ** unit);
@@ -82,6 +84,8 @@ export function ruleInput(r: PricingRuleDto): PricingRuleInput {
     maxCandidatesPerRing: r.maxCandidatesPerRing,
     maxCounterOffersPerDriver: r.maxCounterOffersPerDriver,
     counterOfferTtlSec: r.counterOfferTtlSec,
+    favoritePriorityWindowSec: r.favoritePriorityWindowSec,
+    favoriteMaxPickupM: r.favoriteMaxPickupM,
     ...(r.notes ? { notes: r.notes } : {}),
   };
 }

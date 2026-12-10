@@ -165,6 +165,7 @@ export class AdminRidesService {
       attempts: attempts.map(({ a, first, last }) => ({
         driverProfileId: a.driverProfileId,
         driverName: fullName(first, last),
+        phase: a.phase,
         ring: a.ring,
         radiusM: a.radiusM,
         distanceM: a.distanceM,

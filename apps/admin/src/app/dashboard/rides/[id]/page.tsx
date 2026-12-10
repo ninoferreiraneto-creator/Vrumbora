@@ -135,7 +135,9 @@ export default async function RideDetailPage({
               d.attempts.map(async (a) => (
                 <tr key={a.driverProfileId}>
                   <td>{a.driverName ?? '—'}</td>
-                  <td className="num">{a.ring + 1} ({(a.radiusM / 1000).toFixed(1)} km)</td>
+                  <td className="num">
+                    {a.phase === 'PRIORITY_FAVORITES' ? `★ ${await t('admin.rideList.priority')}` : `${a.ring + 1} (${(a.radiusM / 1000).toFixed(1)} km)`}
+                  </td>
                   <td className="num">{(a.distanceM / 1000).toFixed(2)} km</td>
                   <td>{formatDateTime(a.notifiedAt, locale)}</td>
                   <td>{a.response ? await t(`admin.rideList.responses.${a.response}`) : await t('admin.rideList.pending')}</td>

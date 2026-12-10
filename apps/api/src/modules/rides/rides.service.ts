@@ -3,6 +3,7 @@ import {
   ErrorCode,
   type ActiveRideResponse,
   type CreateRideInput,
+  type FavoriteDriverDto,
   type RideDto,
   type RideRequestDto,
   type RideStatus,
@@ -17,6 +18,7 @@ import { DB, type Database } from '../../infrastructure/database/database.module
 import { rideDispatchAttempts, rideOffers, rides } from '../../infrastructure/database/schema/index.js';
 import { REDIS } from '../../infrastructure/redis/redis.module.js';
 import { haversineM } from '../../infrastructure/routing/routing.js';
+import { FavoritesFacade } from '../favorites/index.js';
 import { DriverLocationStore, type DriverLiveState } from '../location/index.js';
 import { PricingService } from '../pricing/index.js';
 import { DispatchService } from './dispatch.service.js';
@@ -38,6 +40,7 @@ export class RidesService {
     private readonly dispatch: DispatchService,
     private readonly store: DriverLocationStore,
     private readonly events: DomainEventBus,
+    private readonly favorites: FavoritesFacade,
   ) {}
 
   // ---- Passenger -------------------------------------------------------------------------
@@ -103,8 +106,25 @@ export class RidesService {
       throw e;
     }
 
-    await this.dispatch.runRing(rideId, 0, now);
+    await this.dispatch.startSearch(rideId, now);
     return this.view(rideId, 'PASSENGER');
+  }
+
+  /** The passenger does not want to wait for their trusted drivers: search everyone now. */
+  async skipPriority(userId: string, rideId: string, now = new Date()): Promise<RideDto> {
+    const ride = await this.rideOf(rideId);
+    if (ride.passengerUserId !== userId) throw new AppError(ErrorCode.NOT_FOUND);
+    if (ride.status !== 'SEARCHING' || ride.dispatchPhase !== 'PRIORITY_FAVORITES') throw new AppError(ErrorCode.INVALID_RIDE_TRANSITION);
+    await this.dispatch.advanceNow(rideId, now);
+    return this.view(rideId, 'PASSENGER');
+  }
+
+  /** Save the driver of a completed ride as a trusted driver. */
+  async saveFavorite(userId: string, rideId: string): Promise<FavoriteDriverDto> {
+    const ride = await this.rideOf(rideId);
+    if (ride.passengerUserId !== userId) throw new AppError(ErrorCode.NOT_FOUND);
+    if (ride.status !== 'COMPLETED' || !ride.driverProfileId) throw new AppError(ErrorCode.FAVORITE_NOT_ALLOWED);
+    return this.favorites.addFromRide(userId, ride.driverProfileId, rideId);
   }
 
   async cancelByPassenger(userId: string, rideId: string, reason: string | undefined, now = new Date()): Promise<RideDto> {
@@ -174,8 +194,17 @@ export class RidesService {
    */
   async accept(driverProfileId: string, rideId: string, now = new Date()): Promise<RideDto> {
     const state = await this.availableState(driverProfileId);
-    const attemptId = await this.openAttempt(driverProfileId, rideId);
-    const won = await this.assign({ rideId, driverProfileId, state, attemptId, via: 'PUBLIC_ACCEPT', actor: 'DRIVER', actorId: driverProfileId, now });
+    const attempt = await this.openAttempt(driverProfileId, rideId);
+    const won = await this.assign({
+      rideId,
+      driverProfileId,
+      state,
+      attemptId: attempt.id,
+      via: attempt.phase === 'PRIORITY_FAVORITES' ? 'FAVORITE_PRIORITY' : 'PUBLIC_ACCEPT',
+      actor: 'DRIVER',
+      actorId: driverProfileId,
+      now,
+    });
     if (!won) {
       await this.dispatch.markResponse(rideId, [driverProfileId], 'TOO_LATE', now);
       throw new AppError(ErrorCode.RIDE_ALREADY_TAKEN);
@@ -192,9 +221,9 @@ export class RidesService {
   }
 
   /** The driver's dispatch attempt that is still open (deciding or countered). */
-  async openAttempt(driverProfileId: string, rideId: string): Promise<string> {
+  async openAttempt(driverProfileId: string, rideId: string): Promise<{ id: string; phase: string }> {
     const [attempt] = await this.db
-      .select({ id: rideDispatchAttempts.id })
+      .select({ id: rideDispatchAttempts.id, phase: rideDispatchAttempts.phase })
       .from(rideDispatchAttempts)
       .where(
         and(
@@ -204,7 +233,7 @@ export class RidesService {
         ),
       )
       .limit(1);
-    if (attempt) return attempt.id;
+    if (attempt) return attempt;
     const ride = await this.repo.findView(rideId);
     if (ride && ride.ride.status !== 'SEARCHING') throw new AppError(ErrorCode.RIDE_ALREADY_TAKEN);
     throw new AppError(ErrorCode.RIDE_REQUEST_NOT_FOUND);
@@ -222,7 +251,7 @@ export class RidesService {
     driverProfileId: string;
     state: DriverLiveState;
     attemptId: string;
-    via: 'PUBLIC_ACCEPT' | 'COUNTER_OFFER';
+    via: 'PUBLIC_ACCEPT' | 'FAVORITE_PRIORITY' | 'COUNTER_OFFER';
     /** Accepted counter-offer; absent = the passenger's own offer. */
     offer?: { id: string; amountMinor: number };
     actor: RideActor;
@@ -325,7 +354,7 @@ export class RidesService {
     }
     this.events.publish('ride.request.withdrawn', { rideId, driverProfileIds: [driverProfileId], reason: 'DECLINED' });
     // Everyone offered so far said no: widen the search now instead of waiting out the ring.
-    if (await this.dispatch.nobodyDeciding(rideId)) await this.dispatch.schedule(rideId, now);
+    if (await this.dispatch.nobodyDeciding(rideId)) await this.dispatch.advanceNow(rideId, now);
   }
 
   // ---- Driver: trip ----------------------------------------------------------------------

@@ -8,6 +8,7 @@ export default function PassengerLayout() {
   return (
     <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.brand }}>
       <Tabs.Screen name="index" options={{ title: t('modes.passenger') }} />
+      <Tabs.Screen name="trusted" options={{ title: t('trust.tab') }} />
       <Tabs.Screen name="account" options={{ title: t('passenger.account') }} />
     </Tabs>
   );

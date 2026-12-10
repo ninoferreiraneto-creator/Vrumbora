@@ -27,6 +27,12 @@ export interface ServerEvents {
   'ride.offer.countered': RideOfferDto;
   /** Both sides: a counter-offer was accepted, declined, withdrawn, expired or superseded. */
   'ride.offer.closed': { rideId: string; offerId: string; status: OfferStatus };
+  /** Passenger: the trusted drivers' head start ended; everyone nearby sees the request now. */
+  'ride.phase_changed': { rideId: string; phase: 'PUBLIC_DISPATCH' };
+  /** Someone in your circle recommended a trusted driver. */
+  'favorite.share_received': { shareId: string; fromName: string };
+  /** Someone asked you to join their trusted circle. */
+  'trusted_contact.invited': { invitationId: string; ownerName: string };
   /** Both sides: the ride changed; refetch GET /v1/rides/:id for the full picture. */
   'ride.status_changed': { rideId: string; status: RideStatus; at: string };
   /** Passenger: live position of the assigned driver. */

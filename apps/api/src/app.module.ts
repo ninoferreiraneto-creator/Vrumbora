@@ -17,6 +17,7 @@ import { DriversModule } from './modules/drivers/index.js';
 import { HealthModule } from './modules/health/index.js';
 import { RealtimeModule } from './modules/realtime/index.js';
 import { RidesModule } from './modules/rides/index.js';
+import { FavoritesModule } from './modules/favorites/index.js';
 
 @Module({})
 export class AppModule {
@@ -39,6 +40,7 @@ export class AppModule {
         }),
         GeoConfigModule,
         DriversModule,
+        FavoritesModule,
         RidesModule,
         AuthModule,
         AdminModule,

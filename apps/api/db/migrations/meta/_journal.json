@@ -57,6 +57,13 @@
       "when": 1796862693219,
       "tag": "0007_negotiation",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796884752054,
+      "tag": "0008_trusted_network",
+      "breakpoints": true
     }
   ]
 }

@@ -54,7 +54,7 @@ export function RequestCard({
 
   return (
     <Card highlight={colors.driver}>
-      <Text style={styles.caption}>{t('driver.newRequest')}</Text>
+      <Text style={styles.caption}>{r.isFavorite ? `★ ${t('trust.trustedPassenger')}` : t('driver.newRequest')}</Text>
       <Text style={styles.fare}>{money(r.offerMinor)}</Text>
       <Body>{t('driver.toPickup', { distance: formatDistance(r.distanceToPickupM, i18n.language) })}</Body>
       <Body muted>{t('driver.trip', { distance: formatDistance(r.tripDistanceM, i18n.language), minutes: toMinutes(r.tripDurationS) })}</Body>

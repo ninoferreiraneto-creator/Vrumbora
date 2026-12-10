@@ -36,6 +36,10 @@ export interface DomainEvents {
   'ride.offer.countered': { passengerUserId: string; offer: RideOfferDto };
   /** A counter-offer stopped being open; tell whoever still shows it. */
   'ride.offer.closed': { rideId: string; offerId: string; status: OfferStatus; userIds: string[]; driverProfileIds: string[] };
+  /** The trusted drivers' head start ended without a taker. */
+  'ride.phase_changed': { rideId: string; passengerUserId: string; phase: 'PUBLIC_DISPATCH' };
+  'favorite.share_received': { userId: string; shareId: string; fromName: string };
+  'trusted_contact.invited': { userId: string; invitationId: string; ownerName: string };
   /** Passenger and driver (when assigned) must refresh the ride. */
   'ride.status_changed': { rideId: string; status: RideStatus; at: string; userIds: string[] };
   'ride.driver_location': {

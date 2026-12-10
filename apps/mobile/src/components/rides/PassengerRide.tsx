@@ -5,6 +5,7 @@ import { ScrollView, Text } from 'react-native';
 import { api } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { distanceM, formatDistance, formatFare } from '../../lib/format';
+import { rideEvents } from '../../lib/ride-events';
 import { Body, Button, colors, ErrorText, Title } from '../ui';
 import { Big, Card, LinkButton, Row } from './parts';
 import { PassengerNegotiation } from './PassengerNegotiation';
@@ -22,6 +23,27 @@ export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [ride.status]);
+
+  // The head start ended on the server: show the public search.
+  useEffect(
+    () =>
+      rideEvents.subscribe('ride.phase_changed', (e) => {
+        if (e.rideId === ride.id) void api.ride(ride.id).then(onChanged).catch(() => undefined);
+      }),
+    [ride.id, onChanged],
+  );
+
+  const skip = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onChanged(await api.skipPriority(ride.id));
+    } catch (e) {
+      setError(errorMessage(t, e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const cancel = async () => {
     setBusy(true);
@@ -46,6 +68,16 @@ export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (
         <>
           <Title>{t('passenger.searching')}</Title>
           <Body muted>{t('passenger.searchingHint', { fare: money(ride.offerMinor) })}</Body>
+          {ride.dispatchPhase === 'PRIORITY_FAVORITES' ? (
+            <Card highlight={colors.driver}>
+              <Body>
+                {t('trust.priorityNow', {
+                  seconds: ride.priorityEndsAt ? Math.max(0, Math.round((Date.parse(ride.priorityEndsAt) - now) / 1000)) : 0,
+                })}
+              </Body>
+              <Button title={t('trust.skipPriority')} variant="secondary" loading={busy} onPress={() => void skip()} />
+            </Card>
+          ) : null}
           {secondsLeft !== null ? <Text style={{ color: colors.muted, fontSize: 32, fontWeight: '700' }}>{secondsLeft}s</Text> : null}
           <PassengerNegotiation ride={ride} onChanged={onChanged} />
         </>
@@ -90,6 +122,21 @@ export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (
 /** What happened to a ride that just ended. */
 export function FinishedRide({ ride, onDone }: { ride: RideDto; onDone: () => void }) {
   const { t, i18n } = useTranslation();
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const save = async () => {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await api.saveFavorite(ride.id);
+      setSaved(true);
+    } catch (e) {
+      setSaveError(errorMessage(t, e));
+    } finally {
+      setSaving(false);
+    }
+  };
   const money = (m: number) => formatFare(m, ride.currency, ride.currencyMinorUnit, i18n.language);
   const driverView = ride.viewer === 'DRIVER';
   return (
@@ -104,6 +151,20 @@ export function FinishedRide({ ride, onDone }: { ride: RideDto; onDone: () => vo
                 : t('passenger.payAmount', { fare: money(ride.agreedFareMinor ?? ride.offerMinor) })}
             </Big>
           </Card>
+          {!driverView && ride.driver ? (
+            <Card>
+              <Body>{saved ? t('trust.saved', { name: ride.driver.firstName ?? '' }) : t('trust.saveHint')}</Body>
+              {!saved ? (
+                <Button
+                  title={t('trust.saveDriver', { name: ride.driver.firstName ?? t('modes.driver') })}
+                  variant="secondary"
+                  loading={saving}
+                  onPress={() => void save()}
+                />
+              ) : null}
+              <ErrorText>{saveError}</ErrorText>
+            </Card>
+          ) : null}
         </>
       ) : ride.status === 'NO_DRIVERS_FOUND' ? (
         <>

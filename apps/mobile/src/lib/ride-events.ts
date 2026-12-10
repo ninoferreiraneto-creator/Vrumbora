@@ -6,6 +6,9 @@ type RideEventName =
   | 'ride.request.updated'
   | 'ride.offer.countered'
   | 'ride.offer.closed'
+  | 'ride.phase_changed'
+  | 'favorite.share_received'
+  | 'trusted_contact.invited'
   | 'ride.status_changed'
   | 'ride.driver_location';
 type Listener<K extends RideEventName> = (data: ServerEvents[K]) => void;
@@ -34,6 +37,9 @@ export const RIDE_EVENT_NAMES: readonly RideEventName[] = [
   'ride.request.updated',
   'ride.offer.countered',
   'ride.offer.closed',
+  'ride.phase_changed',
+  'favorite.share_received',
+  'trusted_contact.invited',
   'ride.status_changed',
   'ride.driver_location',
 ];
