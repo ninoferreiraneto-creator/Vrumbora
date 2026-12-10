@@ -58,6 +58,8 @@ export interface RideDto {
   routePolyline: string | null;
   currency: string;
   currencyMinorUnit: number;
+  /** Offers and raises move in this step. */
+  roundingIncrementMinor: number;
   suggestedMinor: number;
   minimumFloorMinor: number;
   maximumOfferMinor: number;
@@ -99,6 +101,45 @@ export interface RideRequestDto {
   categoryName: Record<string, string>;
   passengerFirstName: string | null;
   notifiedAt: string;
+  /** Negotiation: a counter-offer must be above offerMinor, at most this, in steps of roundingIncrementMinor. */
+  maximumOfferMinor: number;
+  roundingIncrementMinor: number;
+  /** Counter-offers you can still make on this ride (0 = accept or decline only). */
+  countersLeft: number;
+  /** Your latest counter-offer on this ride, if any. */
+  myCounter: { id: string; amountMinor: number; status: OfferStatus; expiresAt: string } | null;
+}
+
+// ---- Negotiation (Phase 5) -------------------------------------------------------------
+
+export const OfferStatus = {
+  ACTIVE: 'ACTIVE',
+  ACCEPTED: 'ACCEPTED',
+  DECLINED: 'DECLINED',
+  EXPIRED: 'EXPIRED',
+  WITHDRAWN: 'WITHDRAWN',
+  SUPERSEDED: 'SUPERSEDED',
+} as const;
+export type OfferStatus = (typeof OfferStatus)[keyof typeof OfferStatus];
+export type OfferKind = 'PASSENGER_OFFER' | 'PASSENGER_RAISE' | 'DRIVER_COUNTER';
+
+/** Passenger raises their offer while searching; driver proposes a higher price. */
+export const OfferAmountSchema = z.object({ amountMinor: z.number().int().positive() });
+export type OfferAmountInput = z.infer<typeof OfferAmountSchema>;
+
+/** A driver's counter-offer, as the passenger sees it. */
+export interface RideOfferDto {
+  id: string;
+  rideId: string;
+  amountMinor: number;
+  status: OfferStatus;
+  expiresAt: string;
+  createdAt: string;
+  distanceToPickupM: number | null;
+  driver: {
+    firstName: string | null;
+    vehicle: { make: string; model: string; color: string; year: number } | null;
+  };
 }
 
 // ---- Driver availability & location -------------------------------------------------
@@ -167,9 +208,11 @@ export type AdminCancelRideInput = z.infer<typeof AdminCancelRideSchema>;
 export interface AdminRideDetail {
   ride: RideDto;
   passengerUserId: string;
+  passengerName: string | null;
   driverProfileId: string | null;
   pricingRuleId: string;
   pricingRuleVersion: number;
   history: { fromStatus: string | null; toStatus: string; actorType: string; createdAt: string; metadata: Record<string, unknown> }[];
+  offers: { kind: OfferKind; amountMinor: number; status: OfferStatus; driverName: string | null; createdAt: string; closedAt: string | null }[];
   attempts: { driverProfileId: string; driverName: string | null; ring: number; radiusM: number; distanceM: number; notifiedAt: string; response: string | null; respondedAt: string | null }[];
 }

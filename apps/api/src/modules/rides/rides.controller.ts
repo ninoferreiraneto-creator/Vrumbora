@@ -5,25 +5,32 @@ import {
   CreateRideSchema,
   DriverAvailabilitySchema,
   LocationBatchSchema,
+  OfferAmountSchema,
   type ActiveRideResponse,
   type CancelRideInput,
   type CreateRideInput,
   type DriverAvailabilityDto,
   type DriverAvailabilityInput,
   type LocationBatchInput,
+  type OfferAmountInput,
   type RideDto,
+  type RideOfferDto,
   type RideRequestDto,
 } from '@vrumbora/contracts';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser, RequireMode, type UserPrincipal } from '../../common/auth/auth-context.js';
 import { UuidParam, ZodPipe } from '../../common/validation/zod.pipe.js';
 import { DriverOpsService, type LocationAck } from './driver-ops.service.js';
+import { NegotiationService } from './negotiation.service.js';
 import { RidesService } from './rides.service.js';
 
 /** Passenger side, plus reads shared by both sides of a ride. */
 @Controller('rides')
 export class RidesController {
-  constructor(private readonly rides: RidesService) {}
+  constructor(
+    private readonly rides: RidesService,
+    private readonly negotiation: NegotiationService,
+  ) {}
 
   @Post()
   @RequireMode(AppMode.PASSENGER)
@@ -52,6 +59,48 @@ export class RidesController {
   ): Promise<RideDto> {
     return this.rides.cancelByPassenger(user.userId, id, dto.reason);
   }
+
+  /** Raise the offer while searching (only up, at most the quote's maximum). */
+  @Post(':id/offer')
+  @HttpCode(200)
+  @RequireMode(AppMode.PASSENGER)
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
+  raise(
+    @CurrentUser() user: UserPrincipal,
+    @Param('id', UuidParam) id: string,
+    @Body(new ZodPipe(OfferAmountSchema)) dto: OfferAmountInput,
+  ): Promise<RideDto> {
+    return this.negotiation.raise(user.userId, id, dto.amountMinor);
+  }
+
+  /** Drivers' counter-offers still open, cheapest first. */
+  @Get(':id/offers')
+  @RequireMode(AppMode.PASSENGER)
+  offers(@CurrentUser() user: UserPrincipal, @Param('id', UuidParam) id: string): Promise<RideOfferDto[]> {
+    return this.negotiation.listOffers(user.userId, id);
+  }
+
+  @Post(':id/offers/:offerId/accept')
+  @HttpCode(200)
+  @RequireMode(AppMode.PASSENGER)
+  acceptOffer(
+    @CurrentUser() user: UserPrincipal,
+    @Param('id', UuidParam) id: string,
+    @Param('offerId', UuidParam) offerId: string,
+  ): Promise<RideDto> {
+    return this.negotiation.acceptOffer(user.userId, id, offerId);
+  }
+
+  @Post(':id/offers/:offerId/decline')
+  @HttpCode(204)
+  @RequireMode(AppMode.PASSENGER)
+  async declineOffer(
+    @CurrentUser() user: UserPrincipal,
+    @Param('id', UuidParam) id: string,
+    @Param('offerId', UuidParam) offerId: string,
+  ): Promise<void> {
+    await this.negotiation.declineOffer(user.userId, id, offerId);
+  }
 }
 
 /** Driver Mode only (approved drivers: enforced by the guard). */
@@ -61,6 +110,7 @@ export class DriverRidesController {
   constructor(
     private readonly rides: RidesService,
     private readonly ops: DriverOpsService,
+    private readonly negotiation: NegotiationService,
   ) {}
 
   @Get('availability')
@@ -97,6 +147,18 @@ export class DriverRidesController {
   @HttpCode(200)
   accept(@CurrentUser() user: UserPrincipal, @Param('id', UuidParam) id: string): Promise<RideDto> {
     return this.rides.accept(driverId(user), id);
+  }
+
+  /** Propose a higher price than the passenger's offer. */
+  @Post('ride-requests/:id/counter')
+  @HttpCode(200)
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
+  counter(
+    @CurrentUser() user: UserPrincipal,
+    @Param('id', UuidParam) id: string,
+    @Body(new ZodPipe(OfferAmountSchema)) dto: OfferAmountInput,
+  ): Promise<RideRequestDto> {
+    return this.negotiation.counter(driverId(user), id, dto.amountMinor);
   }
 
   @Post('ride-requests/:id/decline')

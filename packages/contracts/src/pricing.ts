@@ -79,6 +79,10 @@ export const PricingRuleInputSchema = z
     dispatchRadiiM: z.array(z.number().int().min(300).max(50_000)).min(1).max(6),
     ringTimeoutSec: z.number().int().min(5).max(300),
     maxCandidatesPerRing: z.number().int().min(1).max(50),
+    /** Counter-offers one driver may make on one ride; 0 turns negotiation off. */
+    maxCounterOffersPerDriver: z.number().int().min(0).max(5).default(1),
+    /** How long a counter-offer stays open for the passenger. */
+    counterOfferTtlSec: z.number().int().min(10).max(120).default(30),
     notes: z.string().trim().max(500).optional(),
   })
   .refine((r) => r.dispatchRadiiM.every((v, i, a) => i === 0 || v > a[i - 1]!), {
