@@ -1,4 +1,4 @@
-import type { AdminRideDetail, FareQuoteResponse, PricingRuleDto, RideDto, RideRequestDto } from '@vrumbora/contracts';
+import type { AdminRideDetail, FareQuoteResponse, PricedCategoryDto, PricingRuleDto, RideDto, RideRequestDto } from '@vrumbora/contracts';
 import { eq, sql } from 'drizzle-orm';
 import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
@@ -403,6 +403,9 @@ describe('Rides: quotes, dispatch, lifecycle', () => {
     // Read-only roles can look and simulate but not change prices.
     const analyst = await adminToken('ANALYST');
     await as(analyst).get(`/v1/admin/pricing-rules?cityId=${luandaId}`).expect(200);
+    const cats = (await as(analyst).get(`/v1/admin/pricing-rules/categories?cityId=${luandaId}`).expect(200)).body as PricedCategoryDto[];
+    expect(cats.map((c) => c.code)).toEqual(expect.arrayContaining(['ECONOMY', 'MOTO', 'COMFORT']));
+    expect(cats.find((c) => c.code === 'ECONOMY')?.enabled).toBe(true);
     await as(analyst).post(`/v1/admin/pricing-rules`, { cityId: luandaId, vehicleCategoryId, rule: input }).expect(403);
   });
 

@@ -63,3 +63,18 @@ button.secondary-inline { background: #fff; color: var(--text); border: 1px soli
 .badge.rejected, .badge.suspended, .badge.expired { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
 .badge.pending_review, .badge.changes_requested { color: #92400e; border-color: #fde68a; background: #fffbeb; }
 .blockers { margin: 0 0 1rem; padding-left: 1.25rem; color: var(--muted); }
+
+.price-section { border-top: 1px solid var(--border); margin-top: 1.5rem; }
+.rule-card { border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.25rem; margin: 0.75rem 0; }
+.rule-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.75rem; }
+.rule-grid label { display: grid; gap: 0.3rem; font-size: 0.85rem; font-weight: 600; }
+.rule-grid .wide { grid-column: 1 / -1; }
+.rule-grid input[readonly], .rule-grid textarea[readonly] { background: var(--surface); color: var(--muted); }
+textarea { font: inherit; padding: 0.65rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; }
+details { margin: 0.75rem 0; }
+summary { cursor: pointer; font-weight: 600; color: var(--brand); }
+.badge.ride-completed { color: var(--ok); border-color: #a7f3d0; background: #ecfdf5; }
+.badge.ride-cancelled, .badge.ride-no_drivers_found { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
+.badge.ride-searching, .badge.ride-driver_assigned, .badge.ride-driver_arrived, .badge.ride-in_progress { color: #92400e; border-color: #fde68a; background: #fffbeb; }
+.rule-grid input, .rule-grid textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.rule-grid label { align-content: end; }

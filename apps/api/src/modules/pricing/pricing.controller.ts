@@ -9,6 +9,7 @@ import {
   type CreatePricingRule,
   type FareQuoteRequest,
   type FareQuoteResponse,
+  type PricedCategoryDto,
   type PricingRuleDto,
   type PricingRuleInput,
   type SimulateFareInput,
@@ -59,6 +60,14 @@ export class AdminPricingController {
     @Query(new ZodPipe(z.object({ cityId: z.uuid() }))) q: { cityId: string },
   ): Promise<PricingRuleDto[]> {
     return this.pricing.listRules(admin, q.cityId);
+  }
+
+  @Get('categories')
+  categories(
+    @CurrentAdmin() admin: AdminPrincipal,
+    @Query(new ZodPipe(z.object({ cityId: z.uuid() }))) q: { cityId: string },
+  ): Promise<PricedCategoryDto[]> {
+    return this.pricing.listCategories(admin, q.cityId);
   }
 
   @Post('simulate')

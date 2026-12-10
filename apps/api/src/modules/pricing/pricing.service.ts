@@ -5,6 +5,7 @@ import {
   type FareQuoteDto,
   type FareQuoteRequest,
   type FareQuoteResponse,
+  type PricedCategoryDto,
   type PricingRuleDto,
   type PricingRuleInput,
   type PricingRuleStatus,
@@ -169,6 +170,22 @@ export class PricingService {
       .where(eq(cityPricingRules.cityId, cityId))
       .orderBy(asc(vehicleCategories.code), desc(cityPricingRules.version));
     return rows.map(toRuleDto);
+  }
+
+  /** Categories offered in a city (a price list can be created for each of them). */
+  async listCategories(admin: AdminPrincipal, cityId: string): Promise<PricedCategoryDto[]> {
+    await this.cityInScope(admin, cityId);
+    return this.db
+      .select({
+        vehicleCategoryId: cityVehicleCategories.vehicleCategoryId,
+        code: vehicleCategories.code,
+        name: vehicleCategories.name,
+        enabled: cityVehicleCategories.enabled,
+      })
+      .from(cityVehicleCategories)
+      .innerJoin(vehicleCategories, eq(vehicleCategories.id, cityVehicleCategories.vehicleCategoryId))
+      .where(eq(cityVehicleCategories.cityId, cityId))
+      .orderBy(asc(cityVehicleCategories.sortOrder));
   }
 
   async createDraft(admin: AdminPrincipal, input: CreatePricingRule): Promise<PricingRuleDto> {

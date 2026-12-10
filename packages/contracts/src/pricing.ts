@@ -112,6 +112,13 @@ export interface PricingRuleDto extends PricingRuleInput {
   retiredAt: string | null;
 }
 
+export interface PricedCategoryDto {
+  vehicleCategoryId: string;
+  code: string;
+  name: Record<string, string>;
+  enabled: boolean;
+}
+
 export const SimulateFareSchema = z.object({
   rule: PricingRuleInputSchema,
   currency: z.string().regex(/^[A-Z]{3}$/),
