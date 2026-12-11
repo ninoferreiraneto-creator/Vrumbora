@@ -6,6 +6,11 @@ import {
   DriverAvailabilitySchema,
   LocationBatchSchema,
   OfferAmountSchema,
+  RateRideSchema,
+  StartRideSchema,
+  type RateRideInput,
+  type RatingDto,
+  type StartRideInput,
   type ActiveRideResponse,
   type CancelRideInput,
   type CreateRideInput,
@@ -23,6 +28,7 @@ import { CurrentUser, RequireMode, type UserPrincipal } from '../../common/auth/
 import { UuidParam, ZodPipe } from '../../common/validation/zod.pipe.js';
 import { DriverOpsService, type LocationAck } from './driver-ops.service.js';
 import { NegotiationService } from './negotiation.service.js';
+import { RatingsService } from './ratings.service.js';
 import { RidesService } from './rides.service.js';
 
 /** Passenger side, plus reads shared by both sides of a ride. */
@@ -31,6 +37,7 @@ export class RidesController {
   constructor(
     private readonly rides: RidesService,
     private readonly negotiation: NegotiationService,
+    private readonly ratings: RatingsService,
   ) {}
 
   @Post()
@@ -74,6 +81,17 @@ export class RidesController {
   @RequireMode(AppMode.PASSENGER)
   saveFavorite(@CurrentUser() user: UserPrincipal, @Param('id', UuidParam) id: string): Promise<FavoriteDriverDto> {
     return this.rides.saveFavorite(user.userId, id);
+  }
+
+  /** Rate the driver of a completed ride (once, within 7 days). */
+  @Post(':id/rating')
+  @RequireMode(AppMode.PASSENGER)
+  rate(
+    @CurrentUser() user: UserPrincipal,
+    @Param('id', UuidParam) id: string,
+    @Body(new ZodPipe(RateRideSchema)) dto: RateRideInput,
+  ): Promise<RatingDto> {
+    return this.ratings.rateAsPassenger(user.userId, id, dto);
   }
 
   /** Raise the offer while searching (only up, at most the quote's maximum). */
@@ -127,6 +145,7 @@ export class DriverRidesController {
     private readonly rides: RidesService,
     private readonly ops: DriverOpsService,
     private readonly negotiation: NegotiationService,
+    private readonly ratings: RatingsService,
   ) {}
 
   @Get('availability')
@@ -191,8 +210,22 @@ export class DriverRidesController {
 
   @Post('rides/:id/start')
   @HttpCode(200)
-  start(@CurrentUser() user: UserPrincipal, @Param('id', UuidParam) id: string): Promise<RideDto> {
-    return this.rides.start(driverId(user), id);
+  start(
+    @CurrentUser() user: UserPrincipal,
+    @Param('id', UuidParam) id: string,
+    @Body(new ZodPipe(StartRideSchema.default({}))) dto: StartRideInput,
+  ): Promise<RideDto> {
+    return this.rides.start(driverId(user), id, dto.pin);
+  }
+
+  /** Rate the passenger of a completed ride (once, within 7 days). */
+  @Post('rides/:id/rating')
+  rate(
+    @CurrentUser() user: UserPrincipal,
+    @Param('id', UuidParam) id: string,
+    @Body(new ZodPipe(RateRideSchema)) dto: RateRideInput,
+  ): Promise<RatingDto> {
+    return this.ratings.rateAsDriver(user.userId, driverId(user), id, dto);
   }
 
   @Post('rides/:id/complete')

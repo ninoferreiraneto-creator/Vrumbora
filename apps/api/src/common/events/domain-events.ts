@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter } from 'node:events';
+import type { NotificationDto } from '@vrumbora/contracts';
 import type { AppMode, DriverStatus, OfferStatus, RideOfferDto, RideRequestDto, RideStatus } from '@vrumbora/contracts';
 
 /**
@@ -40,6 +41,12 @@ export interface DomainEvents {
   'ride.phase_changed': { rideId: string; passengerUserId: string; phase: 'PUBLIC_DISPATCH' };
   'favorite.share_received': { userId: string; shareId: string; fromName: string };
   'trusted_contact.invited': { userId: string; invitationId: string; ownerName: string };
+  /** Too many wrong safety PINs: the trip is locked and the safety team must look. */
+  'ride.pin_locked': { rideId: string; passengerUserId: string; driverProfileId: string };
+  /** Something for a user's inbox was created (the gateway forwards it as notification.new). */
+  'notification.created': { userId: string; notification: NotificationDto };
+  /** Ops acknowledged an SOS. */
+  'safety.sos.acknowledged': { userId: string; incidentId: string };
   /** Passenger and driver (when assigned) must refresh the ride. */
   'ride.status_changed': { rideId: string; status: RideStatus; at: string; userIds: string[] };
   'ride.driver_location': {

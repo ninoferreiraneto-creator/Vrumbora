@@ -55,6 +55,15 @@ const EnvSchema = z
     // Dispatch timers (ring expansion, search timeout). Off in tests, which drive time themselves.
     DISPATCH_POLL_MS: z.coerce.number().int().min(200).max(10_000).default(1000),
 
+    // Phase 8: notifications and safety.
+    /** Public website that serves live trip-share pages (/trip/<token>). */
+    PUBLIC_WEB_URL: z.url().default('http://localhost:3001'),
+    PUSH_PROVIDER: z.enum(['log', 'expo']).default('log'),
+    /** Optional: Expo push security token (Expo dashboard → Access tokens). */
+    EXPO_ACCESS_TOKEN: z.string().optional(),
+    /** SOS and safety texts. Real SMS adapters are added per market, like OTP providers. */
+    SMS_PROVIDER: z.enum(['console']).default('console'),
+
     DATA_ENCRYPTION_KEY_B64: z
       .string()
       .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64-encoded'),
@@ -73,6 +82,15 @@ const EnvSchema = z
         path: ['ROUTING_PROVIDER'],
         message: 'fares in production must use real road routes (set ROUTING_PROVIDER=google)',
       });
+    }
+    if (env.NODE_ENV === 'production' && env.PUSH_PROVIDER === 'log') {
+      ctx.addIssue({ code: 'custom', path: ['PUSH_PROVIDER'], message: 'push notifications must be delivered in production (set PUSH_PROVIDER=expo)' });
+    }
+    if (env.NODE_ENV === 'production' && env.SMS_PROVIDER === 'console') {
+      ctx.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'SOS messages need a real SMS provider in production' });
+    }
+    if (env.NODE_ENV === 'production' && !env.PUBLIC_WEB_URL.startsWith('https://')) {
+      ctx.addIssue({ code: 'custom', path: ['PUBLIC_WEB_URL'], message: 'trip-share links must use https in production' });
     }
     if (env.ROUTING_PROVIDER === 'google' && !env.GOOGLE_MAPS_API_KEY) {
       ctx.addIssue({ code: 'custom', path: ['GOOGLE_MAPS_API_KEY'], message: 'is required when ROUTING_PROVIDER=google' });

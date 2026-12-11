@@ -77,6 +77,12 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
     this.events.subscribe('trusted_contact.invited', ({ userId, ...data }) => {
       this.emitToUser(userId, 'trusted_contact.invited', data);
     });
+    this.events.subscribe('notification.created', ({ userId, notification }) => {
+      this.emitToUser(userId, 'notification.new', notification);
+    });
+    this.events.subscribe('safety.sos.acknowledged', ({ userId, incidentId }) => {
+      this.emitToUser(userId, 'safety.sos.acknowledged', { incidentId });
+    });
     this.events.subscribe('ride.status_changed', ({ rideId, status, at, userIds }) => {
       for (const id of userIds) this.emitToUser(id, 'ride.status_changed', { rideId, status, at });
     });

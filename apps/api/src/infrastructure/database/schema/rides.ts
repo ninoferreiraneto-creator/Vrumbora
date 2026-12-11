@@ -85,6 +85,9 @@ export const rides = pgTable(
     actualDistanceM: integer('actual_distance_m'),
     actualDurationS: integer('actual_duration_s'),
     routeTrace: geographyLineString('route_trace'),
+    /** Safety PIN (Phase 8): the passenger tells it to the driver, who must enter it to start. */
+    startPin: text('start_pin'),
+    pinFailedAttempts: smallint('pin_failed_attempts').notNull().default(0),
     version: integer('version').notNull().default(1),
   },
   (t) => [
@@ -119,6 +122,7 @@ export const rides = pgTable(
     ),
     check('rides_cancelled_by_chk', sql`${t.cancelledBy} IS NULL OR ${t.cancelledBy} IN ('PASSENGER','DRIVER','SYSTEM','ADMIN')`),
     check('rides_completed_chk', sql`${t.status} <> 'COMPLETED' OR (${t.startedAt} IS NOT NULL AND ${t.completedAt} IS NOT NULL)`),
+    check('rides_start_pin_chk', sql`${t.startPin} IS NULL OR ${t.startPin} ~ '^[0-9]{4}$'`),
     uniqueIndex('rides_one_active_per_passenger')
       .on(t.passengerUserId)
       .where(sql`${t.status} IN ('SEARCHING','DRIVER_ASSIGNED','DRIVER_ARRIVED','IN_PROGRESS')`),

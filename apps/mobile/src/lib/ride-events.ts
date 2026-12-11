@@ -10,7 +10,9 @@ type RideEventName =
   | 'favorite.share_received'
   | 'trusted_contact.invited'
   | 'ride.status_changed'
-  | 'ride.driver_location';
+  | 'ride.driver_location'
+  | 'notification.new'
+  | 'safety.sos.acknowledged';
 type Listener<K extends RideEventName> = (data: ServerEvents[K]) => void;
 
 const listeners = new Map<RideEventName, Set<Listener<RideEventName>>>();
@@ -42,4 +44,6 @@ export const RIDE_EVENT_NAMES: readonly RideEventName[] = [
   'trusted_contact.invited',
   'ride.status_changed',
   'ride.driver_location',
+  'notification.new',
+  'safety.sos.acknowledged',
 ];

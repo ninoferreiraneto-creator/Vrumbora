@@ -43,6 +43,8 @@ export interface RideDriverDto {
   phoneE164: string | null;
   vehicle: { make: string; model: string; color: string; year: number; plateNumber: string } | null;
   location: { lat: number; lng: number; heading: number | null; at: string } | null;
+  /** Average stars (1–5) once the driver has ratings. */
+  ratingAvg: number | null;
 }
 
 export interface RideDto {
@@ -86,6 +88,12 @@ export interface RideDto {
   viewer: 'PASSENGER' | 'DRIVER';
   driver: RideDriverDto | null;
   passenger: { firstName: string | null; phoneE164: string | null } | null;
+  /** Safety PIN: the passenger sees the code until the trip starts. */
+  startPin: string | null;
+  /** Driver: the trip needs the passenger's PIN to start. */
+  pinRequired: boolean;
+  /** The viewer's own rating of this ride, once given (stars). */
+  myRating: number | null;
 }
 
 export interface ActiveRideResponse {

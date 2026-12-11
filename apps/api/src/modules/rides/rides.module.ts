@@ -10,6 +10,7 @@ import { AdminRidesService } from './admin-rides.service.js';
 import { DispatchService } from './dispatch.service.js';
 import { DriverOpsService } from './driver-ops.service.js';
 import { NegotiationService } from './negotiation.service.js';
+import { RatingsService } from './ratings.service.js';
 import { DriverRidesController, RidesController } from './rides.controller.js';
 import { RidesFacade } from './rides.facade.js';
 import { RidesRepository } from './rides.repository.js';
@@ -18,7 +19,7 @@ import { RidesService } from './rides.service.js';
 @Module({
   imports: [GeoConfigModule, AdminModule, DriversModule, FavoritesModule, LocationModule, PricingModule],
   controllers: [RidesController, DriverRidesController, AdminRidesController],
-  providers: [RidesFacade, RidesRepository, RidesService, DispatchService, DriverOpsService, NegotiationService, AdminRidesService],
+  providers: [RidesFacade, RidesRepository, RidesService, DispatchService, DriverOpsService, NegotiationService, AdminRidesService, RatingsService],
   exports: [RidesFacade, DispatchService],
 })
 export class RidesModule {}

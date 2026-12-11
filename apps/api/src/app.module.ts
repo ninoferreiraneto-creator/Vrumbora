@@ -18,6 +18,8 @@ import { HealthModule } from './modules/health/index.js';
 import { RealtimeModule } from './modules/realtime/index.js';
 import { RidesModule } from './modules/rides/index.js';
 import { FavoritesModule } from './modules/favorites/index.js';
+import { NotificationsModule } from './modules/notifications/index.js';
+import { SafetyModule } from './modules/safety/index.js';
 
 @Module({})
 export class AppModule {
@@ -42,6 +44,8 @@ export class AppModule {
         DriversModule,
         FavoritesModule,
         RidesModule,
+        NotificationsModule,
+        SafetyModule,
         AuthModule,
         AdminModule,
         RealtimeModule,

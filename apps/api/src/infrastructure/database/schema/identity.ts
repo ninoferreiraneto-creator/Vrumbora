@@ -164,6 +164,8 @@ export const driverProfiles = pgTable(
     activeVehicleId: uuid('active_vehicle_id'),
     acceptsFavorites: boolean('accepts_favorites').notNull().default(true),
     acceptsSharedFavorites: boolean('accepts_shared_favorites').notNull().default(false),
+    ratingAvg: numeric('rating_avg', { precision: 3, scale: 2 }),
+    ratingCount: integer('rating_count').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

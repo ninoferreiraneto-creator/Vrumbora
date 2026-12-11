@@ -30,6 +30,7 @@ const config: ExpoConfig = {
     'expo-router',
     'expo-secure-store',
     'expo-localization',
+    ['expo-notifications', { color: '#0B5FFF' }],
     [
       'expo-image-picker',
       {
@@ -54,6 +55,8 @@ const config: ExpoConfig = {
   ],
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000',
+    // Expo project id (not a secret): needed for push tokens. Set after `eas init`.
+    eas: process.env.EXPO_PUBLIC_EAS_PROJECT_ID ? { projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID } : undefined,
   },
 };
 

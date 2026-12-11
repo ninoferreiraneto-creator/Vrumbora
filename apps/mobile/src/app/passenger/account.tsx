@@ -1,3 +1,10 @@
 import { AccountScreen } from '../../components/AccountScreen';
+import { SafetySettingsCard } from '../../components/safety/SafetySettingsCard';
 
-export default AccountScreen;
+export default function PassengerAccount() {
+  return (
+    <AccountScreen>
+      <SafetySettingsCard />
+    </AccountScreen>
+  );
+}

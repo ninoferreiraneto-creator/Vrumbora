@@ -78,3 +78,13 @@ summary { cursor: pointer; font-weight: 600; color: var(--brand); }
 .badge.ride-searching, .badge.ride-driver_assigned, .badge.ride-driver_arrived, .badge.ride-in_progress { color: #92400e; border-color: #fde68a; background: #fffbeb; }
 .rule-grid input, .rule-grid textarea { width: 100%; min-width: 0; box-sizing: border-box; }
 .rule-grid label { align-content: end; }
+.alert { color: #fff; background: var(--danger); padding: 0.75rem 1rem; border-radius: 8px; font-weight: 700; }
+tr.row-alert td { background: #fef2f2; }
+.badge.sev-critical, .badge.inc-open { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
+.badge.sev-high, .badge.inc-escalated { color: #9a3412; border-color: #fed7aa; background: #fff7ed; }
+.badge.sev-medium, .badge.inc-acknowledged { color: #92400e; border-color: #fde68a; background: #fffbeb; }
+.badge.inc-resolved { color: var(--ok); border-color: #a7f3d0; background: #ecfdf5; }
+.incident-actions { display: grid; gap: 0.5rem; margin: 1.5rem 0; max-width: 40rem; }
+.incident-actions label { display: grid; gap: 0.35rem; font-weight: 600; font-size: 0.9rem; }
+.trip-page { max-width: 40rem; margin: 0 auto; padding: 1.25rem; display: grid; gap: 0.75rem; }
+.trip-map { width: 100%; height: 320px; border: 1px solid var(--border); border-radius: 12px; }

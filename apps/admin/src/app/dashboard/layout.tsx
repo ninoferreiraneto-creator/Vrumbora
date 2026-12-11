@@ -15,6 +15,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     { href: '/dashboard/drivers', label: await t('admin.drivers') },
     { href: '/dashboard/pricing', label: await t('admin.pricing') },
     { href: '/dashboard/rides', label: await t('admin.rides') },
+    { href: '/dashboard/safety', label: await t('admin.safety.title') },
   ];
 
   return (

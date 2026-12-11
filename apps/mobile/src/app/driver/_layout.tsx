@@ -11,6 +11,7 @@ export default function DriverLayout() {
   return (
     <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.driver }}>
       <Tabs.Screen name="index" options={{ title: t('modes.driver') }} />
+      <Tabs.Screen name="inbox" options={{ title: t('inbox.title') }} />
       <Tabs.Screen name="account" options={{ title: t('passenger.account') }} />
     </Tabs>
   );

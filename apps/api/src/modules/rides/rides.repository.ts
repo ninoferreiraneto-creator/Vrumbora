@@ -16,6 +16,7 @@ import {
   driverProfiles,
   rideDispatchAttempts,
   rideOffers,
+  ratings,
   rides,
   rideStatusHistory,
   users,
@@ -50,6 +51,7 @@ export interface RideView {
   driverUserId: string | null;
   driverFirstName: string | null;
   driverPhone: string | null;
+  driverRatingAvg: number | null;
   vehicle: { make: string; model: string; color: string; year: number; plateNumber: string } | null;
 }
 
@@ -116,6 +118,16 @@ export class RidesRepository {
       actorId: entry.actorId ?? null,
       metadata: entry.metadata ?? {},
     });
+  }
+
+  /** Stars the viewer gave on a ride (null = not rated yet). */
+  async ratingStars(rideId: string, raterRole: 'PASSENGER' | 'DRIVER'): Promise<number | null> {
+    const [r] = await this.db
+      .select({ stars: ratings.stars })
+      .from(ratings)
+      .where(and(eq(ratings.rideId, rideId), eq(ratings.raterRole, raterRole)))
+      .limit(1);
+    return r?.stars ?? null;
   }
 
   /** Requests a driver was offered and has not answered (or countered), for rides still searching. */
@@ -199,6 +211,7 @@ export class RidesRepository {
         driverUserId: driverProfiles.userId,
         driverFirstName: driverUser.firstName,
         driverPhone: driverUser.phoneE164,
+        driverRatingAvg: driverProfiles.ratingAvg,
         vehicleMake: vehicles.make,
         vehicleModel: vehicles.model,
         vehicleColor: vehicles.color,
@@ -232,6 +245,7 @@ type ViewRow = {
   driverUserId: string | null;
   driverFirstName: string | null;
   driverPhone: string | null;
+  driverRatingAvg: string | null;
   vehicleMake: string | null;
   vehicleModel: string | null;
   vehicleColor: string | null;
@@ -256,6 +270,7 @@ function toView(r: ViewRow): RideView {
     driverUserId: r.driverUserId,
     driverFirstName: r.driverFirstName,
     driverPhone: r.driverPhone,
+    driverRatingAvg: r.driverRatingAvg === null ? null : Number(r.driverRatingAvg),
     vehicle:
       r.vehicleMake && r.vehicleModel && r.vehicleColor && r.vehicleYear && r.vehiclePlate
         ? { make: r.vehicleMake, model: r.vehicleModel, color: r.vehicleColor, year: r.vehicleYear, plateNumber: r.vehiclePlate }
@@ -263,9 +278,17 @@ function toView(r: ViewRow): RideView {
   };
 }
 
+/** Before the trip starts the passenger needs the PIN to hand to the driver. */
+const PIN_VISIBLE: RideStatus[] = ['DRIVER_ASSIGNED', 'DRIVER_ARRIVED'];
+
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
-export function toRideDto(v: RideView, viewer: 'PASSENGER' | 'DRIVER', driverState: DriverLiveState | null): RideDto {
+export function toRideDto(
+  v: RideView,
+  viewer: 'PASSENGER' | 'DRIVER',
+  driverState: DriverLiveState | null,
+  myRating: number | null = null,
+): RideDto {
   const r = v.ride;
   const status = r.status as RideStatus;
   const contact = CONTACT_STATUSES.includes(status);
@@ -313,12 +336,16 @@ export function toRideDto(v: RideView, viewer: 'PASSENGER' | 'DRIVER', driverSta
             contact && driverState && driverState.rideId === r.id
               ? { lat: driverState.lat, lng: driverState.lng, heading: driverState.heading, at: driverState.at }
               : null,
+          ratingAvg: v.driverRatingAvg,
         }
       : null,
     passenger:
       viewer === 'DRIVER' || contact
         ? { firstName: v.passengerFirstName, phoneE164: contact && viewer === 'DRIVER' ? v.passengerPhone : null }
         : null,
+    startPin: viewer === 'PASSENGER' && PIN_VISIBLE.includes(status) ? r.startPin : null,
+    pinRequired: PIN_VISIBLE.includes(status) && r.startPin !== null,
+    myRating,
   };
 }
 

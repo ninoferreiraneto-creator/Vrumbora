@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import {
   ErrorCode,
+  MAX_PIN_ATTEMPTS,
   type ActiveRideResponse,
   type CreateRideInput,
   type FavoriteDriverDto,
@@ -29,6 +31,10 @@ export const traceKey = (rideId: string) => `ride:trace:${rideId}`;
 const TRACE_TTL_SEC = 2 * 24 * 60 * 60;
 /** Trip path simplification tolerance in degrees (~5 m): keeps the shape, drops jitter. */
 const TRACE_SIMPLIFY_DEG = 0.00005;
+
+/** A 4-digit code from a cryptographic random source. */
+const newPin = () => String(randomInt(0, 10_000)).padStart(4, '0');
+const safeEqual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 @Injectable()
 export class RidesService {
@@ -280,6 +286,10 @@ export class RidesService {
             assignedAt: now,
             assignedVia: p.via,
             dispatchDeadlineAt: null,
+            // Safety PIN, only for passengers who turned it on.
+            startPin: sql`CASE WHEN EXISTS (SELECT 1 FROM passenger_profiles pp
+              WHERE pp.user_id = ${rides.passengerUserId} AND pp.safety_pin_enabled) THEN ${newPin()} ELSE NULL END`,
+            pinFailedAttempts: 0,
             version: sql`${rides.version} + 1`,
           })
           .where(and(eq(rides.id, rideId), eq(rides.status, 'SEARCHING')))
@@ -364,10 +374,36 @@ export class RidesService {
     return this.view(rideId, 'DRIVER');
   }
 
-  async start(driverProfileId: string, rideId: string, now = new Date()): Promise<RideDto> {
+  async start(driverProfileId: string, rideId: string, pin: string | undefined, now = new Date()): Promise<RideDto> {
+    await this.checkPin(driverProfileId, rideId, pin);
     await this.redis.del(traceKey(rideId));
     await this.driverStep(driverProfileId, rideId, 'START', { startedAt: now }, now);
     return this.view(rideId, 'DRIVER');
+  }
+
+  /**
+   * Safety PIN: the trip starts only with the passenger's code. Wrong codes are counted in
+   * the database (atomic increment), and after MAX_PIN_ATTEMPTS the trip is locked and the
+   * safety team is alerted: someone may be trying to take a passenger who is not theirs.
+   */
+  private async checkPin(driverProfileId: string, rideId: string, pin: string | undefined): Promise<void> {
+    const ride = await this.rideOf(rideId);
+    if (ride.driverProfileId !== driverProfileId) throw new AppError(ErrorCode.NOT_FOUND);
+    if (!ride.startPin || ride.status !== 'DRIVER_ARRIVED') return;
+    if (ride.pinFailedAttempts >= MAX_PIN_ATTEMPTS) throw new AppError(ErrorCode.PIN_LOCKED);
+    if (!pin) throw new AppError(ErrorCode.PIN_REQUIRED);
+    if (safeEqual(pin, ride.startPin)) return;
+    const [r] = await this.db
+      .update(rides)
+      .set({ pinFailedAttempts: sql`${rides.pinFailedAttempts} + 1` })
+      .where(and(eq(rides.id, rideId), sql`${rides.pinFailedAttempts} < ${MAX_PIN_ATTEMPTS}`))
+      .returning({ attempts: rides.pinFailedAttempts });
+    const attempts = r?.attempts ?? MAX_PIN_ATTEMPTS;
+    if (attempts >= MAX_PIN_ATTEMPTS) {
+      this.events.publish('ride.pin_locked', { rideId, passengerUserId: ride.passengerUserId, driverProfileId });
+      throw new AppError(ErrorCode.PIN_LOCKED);
+    }
+    throw new AppError(ErrorCode.PIN_INVALID, undefined, { left: MAX_PIN_ATTEMPTS - attempts });
   }
 
   /** Ends the trip. Phase 4 is cash: the passenger pays the agreed fare to the driver. */
@@ -420,6 +456,8 @@ export class RidesService {
           assignedAt: null,
           arrivedAt: null,
           assignedVia: null,
+          startPin: null,
+          pinFailedAttempts: 0,
           dispatchRing: 0,
           searchExpiresAt: new Date(now.getTime() + searchMs),
           version: sql`${rides.version} + 1`,
@@ -498,7 +536,8 @@ export class RidesService {
 
   private async toDto(v: NonNullable<Awaited<ReturnType<RidesRepository['findView']>>>, viewer: 'PASSENGER' | 'DRIVER') {
     const state = v.ride.driverProfileId ? await this.store.get(v.ride.driverProfileId) : null;
-    return toRideDto(v, viewer, state);
+    const myRating = v.ride.status === 'COMPLETED' ? await this.repo.ratingStars(v.ride.id, viewer) : null;
+    return toRideDto(v, viewer, state, myRating);
   }
 
   async appendTrace(rideId: string, points: { lat: number; lng: number }[]): Promise<void> {

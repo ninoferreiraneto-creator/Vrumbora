@@ -5,3 +5,5 @@ export * from './kyc.js';
 export * from './pricing.js';
 export * from './rides.js';
 export * from './favorites.js';
+export * from './notifications.js';
+export * from './safety.js';

@@ -64,6 +64,13 @@
       "when": 1796884752054,
       "tag": "0008_trusted_network",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797028829965,
+      "tag": "0009_safety",
+      "breakpoints": true
     }
   ]
 }

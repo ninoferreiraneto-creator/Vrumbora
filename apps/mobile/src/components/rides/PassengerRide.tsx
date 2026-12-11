@@ -9,6 +9,11 @@ import { rideEvents } from '../../lib/ride-events';
 import { Body, Button, colors, ErrorText, Title } from '../ui';
 import { Big, Card, LinkButton, Row } from './parts';
 import { PassengerNegotiation } from './PassengerNegotiation';
+import { PinCard } from '../safety/PinCard';
+import { RatingCard } from '../safety/RatingCard';
+import { ReportIncident } from '../safety/ReportIncident';
+import { ShareTrip } from '../safety/ShareTrip';
+import { SosPanel } from '../safety/SosPanel';
 
 /** The passenger's live ride: searching → driver coming → arrived → on the way. */
 export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (r: RideDto) => void }) {
@@ -100,6 +105,9 @@ export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (
               {driver.phoneE164 ? <LinkButton title={t('passenger.call')} url={`tel:${driver.phoneE164}`} /> : null}
             </Card>
           ) : null}
+          {ride.startPin ? <PinCard pin={ride.startPin} /> : null}
+          <ShareTrip rideId={ride.id} />
+          <SosPanel rideId={ride.id} />
         </>
       )}
       <Card>
@@ -165,6 +173,8 @@ export function FinishedRide({ ride, onDone }: { ride: RideDto; onDone: () => vo
               <ErrorText>{saveError}</ErrorText>
             </Card>
           ) : null}
+          <RatingCard ride={ride} />
+          <ReportIncident rideId={ride.id} />
         </>
       ) : ride.status === 'NO_DRIVERS_FOUND' ? (
         <>

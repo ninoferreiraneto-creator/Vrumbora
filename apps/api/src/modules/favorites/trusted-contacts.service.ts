@@ -8,7 +8,7 @@ import {
   type TrustedContactDto,
   type UpdateTrustedContactInput,
 } from '@vrumbora/contracts';
-import { and, asc, count, desc, eq, isNull, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import { parsePhoneNumberWithError } from 'libphonenumber-js/max';
 import { AppError } from '../../common/errors/app-error.js';
 import { isUniqueViolation } from '../../common/errors/pg-errors.js';
@@ -17,6 +17,15 @@ import { DB, type Database } from '../../infrastructure/database/database.module
 import { trustedContacts, users } from '../../infrastructure/database/schema/index.js';
 
 type ContactRow = typeof trustedContacts.$inferSelect;
+
+/** A trusted contact to alert. `userId` is set only for accepted contacts with the app. */
+export interface CircleRecipient {
+  id: string;
+  name: string;
+  phoneE164: string;
+  userId: string | null;
+  locale: string | null;
+}
 
 /**
  * A passenger's trusted circle: the people who get SOS alerts and trip shares (Phase 8) and
@@ -143,6 +152,50 @@ export class TrustedContactsService {
       .returning({ id: trustedContacts.id });
     if (res.length === 0) throw new AppError(ErrorCode.NOT_FOUND);
   }
+
+  /**
+   * Who to alert when this person presses SOS: every contact allowed to receive SOS who has
+   * not declined. Linked accounts get an in-app alert, everyone else an SMS.
+   */
+  async sosRecipients(ownerUserId: string): Promise<CircleRecipient[]> {
+    const rows = await this.db
+      .select({
+        id: trustedContacts.id,
+        name: trustedContacts.displayName,
+        phoneE164: trustedContacts.contactPhoneE164,
+        status: trustedContacts.status,
+        contactUserId: trustedContacts.contactUserId,
+        locale: users.preferredLocale,
+      })
+      .from(trustedContacts)
+      .leftJoin(users, eq(users.id, trustedContacts.contactUserId))
+      .where(and(eq(trustedContacts.ownerUserId, ownerUserId), eq(trustedContacts.canReceiveSos, true), ne(trustedContacts.status, 'DECLINED')));
+    return rows.map((r) => ({ ...r, userId: r.status === 'ACCEPTED' ? r.contactUserId : null }));
+  }
+
+  /** Accepted contacts (with the app) allowed to receive trip shares, among the ids asked for. */
+  async tripShareRecipients(ownerUserId: string, contactIds: string[]): Promise<CircleRecipient[]> {
+    if (contactIds.length === 0) return [];
+    const rows = await this.db
+      .select({
+        id: trustedContacts.id,
+        name: trustedContacts.displayName,
+        phoneE164: trustedContacts.contactPhoneE164,
+        contactUserId: trustedContacts.contactUserId,
+        locale: users.preferredLocale,
+      })
+      .from(trustedContacts)
+      .innerJoin(users, eq(users.id, trustedContacts.contactUserId))
+      .where(
+        and(
+          eq(trustedContacts.ownerUserId, ownerUserId),
+          inArray(trustedContacts.id, contactIds),
+          eq(trustedContacts.status, 'ACCEPTED'),
+          eq(trustedContacts.canReceiveTripShares, true),
+        ),
+      );
+    return rows.map((r) => ({ ...r, userId: r.contactUserId }));
+  }
 }
 
 /**
@@ -159,6 +212,7 @@ export function normalizeContactPhone(raw: string): string {
   } catch {
     throw new AppError(ErrorCode.PHONE_INVALID);
   }
+
 }
 
 function toDto(c: ContactRow): TrustedContactDto {
