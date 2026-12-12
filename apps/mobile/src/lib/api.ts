@@ -1,4 +1,21 @@
 import type {
+  CreateTicketInput,
+  PromoPreviewDto,
+  SupportTicketDto,
+  ChangeTransferDto,
+  DriverLedgerDto,
+  ProposeChangeInput,
+  WalletDto,
+  WalletTransactionsResponse,
+  CreateTripShareInput,
+  MyIncidentDto,
+  NotificationListResponse,
+  RateRideInput,
+  RatingDto,
+  RegisterDeviceInput,
+  ReportIncidentInput,
+  SafetySettingsDto,
+  TripShareDto,
   ActiveRideResponse,
   CreateRideInput,
   CreateTrustedContactInput,
@@ -282,9 +299,106 @@ class ApiClient {
   declineRequest(rideId: string) {
     return this.request<void>('POST', `/v1/driver/ride-requests/${rideId}/decline`);
   }
-  driverRideStep(rideId: string, step: 'arrived' | 'start' | 'complete') {
-    return this.request<RideDto>('POST', `/v1/driver/rides/${rideId}/${step}`);
+  driverRideStep(rideId: string, step: 'arrived' | 'start' | 'complete', pin?: string) {
+    return this.request<RideDto>('POST', `/v1/driver/rides/${rideId}/${step}`, pin ? { pin } : undefined);
   }
+
+  // ---- Ratings, safety, sharing, inbox (Phase 8) ----
+  rateRide(rideId: string, as: 'PASSENGER' | 'DRIVER', body: RateRideInput) {
+    return this.request<RatingDto>('POST', as === 'DRIVER' ? `/v1/driver/rides/${rideId}/rating` : `/v1/rides/${rideId}/rating`, body);
+  }
+  sos(body: { rideId?: string; location?: LatLng }) {
+    return this.request<MyIncidentDto>('POST', '/v1/safety/sos', body);
+  }
+  sosLocation(id: string, location: LatLng) {
+    return this.request<void>('POST', `/v1/safety/sos/${id}/location`, { location });
+  }
+  markSafe(id: string) {
+    return this.request<MyIncidentDto>('POST', `/v1/safety/sos/${id}/safe`);
+  }
+  reportIncident(body: ReportIncidentInput) {
+    return this.request<MyIncidentDto>('POST', '/v1/safety/incidents', body);
+  }
+  myIncidents() {
+    return this.request<MyIncidentDto[]>('GET', '/v1/safety/incidents');
+  }
+  safetySettings() {
+    return this.request<SafetySettingsDto>('GET', '/v1/safety/settings');
+  }
+  setSafetySettings(body: SafetySettingsDto) {
+    return this.request<SafetySettingsDto>('PATCH', '/v1/safety/settings', body);
+  }
+  shareTrip(rideId: string, body: CreateTripShareInput) {
+    return this.request<TripShareDto>('POST', `/v1/rides/${rideId}/shares`, body);
+  }
+  revokeShare(rideId: string, shareId: string) {
+    return this.request<void>('POST', `/v1/rides/${rideId}/shares/${shareId}/revoke`);
+  }
+  notifications(cursor?: string) {
+    return this.request<NotificationListResponse>('GET', `/v1/notifications${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`);
+  }
+  readNotification(id: string) {
+    return this.request<void>('POST', `/v1/notifications/${id}/read`);
+  }
+  readAllNotifications() {
+    return this.request<void>('POST', '/v1/notifications/read-all');
+  }
+  registerDevice(body: RegisterDeviceInput) {
+    return this.request<void>('POST', '/v1/notifications/devices', body);
+  }
+  unregisterDevice(token: string) {
+    return this.request<void>('POST', '/v1/notifications/devices/remove', { token });
+  }
+  // ---- Wallet, credits and change (Phase 7) ----
+  wallet() {
+    return this.request<WalletDto>('GET', '/v1/wallet');
+  }
+  walletTransactions(cursor?: string) {
+    return this.request<WalletTransactionsResponse>('GET', `/v1/wallet/transactions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`);
+  }
+  confirmChange(id: string) {
+    return this.request<ChangeTransferDto>('POST', `/v1/wallet/changes/${id}/confirm`);
+  }
+  disputeChange(id: string, reason?: string) {
+    return this.request<ChangeTransferDto>('POST', `/v1/wallet/changes/${id}/dispute`, reason ? { reason } : {});
+  }
+  setRidePayment(rideId: string, applyCredits: boolean) {
+    return this.request<RideDto>('POST', `/v1/rides/${rideId}/payment`, { applyCredits });
+  }
+  driverLedger() {
+    return this.request<DriverLedgerDto>('GET', '/v1/driver/ledger');
+  }
+  proposeChange(rideId: string, body: ProposeChangeInput) {
+    return this.request<ChangeTransferDto>('POST', `/v1/driver/rides/${rideId}/change`, body);
+  }
+
+  validatePromo(code: string, quoteId?: string) {
+    return this.request<PromoPreviewDto>('POST', '/v1/promos/validate', quoteId ? { code, quoteId } : { code });
+  }
+
+  supportTickets() {
+    return this.request<SupportTicketDto[]>('GET', '/v1/support/tickets');
+  }
+  supportTicket(id: string) {
+    return this.request<SupportTicketDto>('GET', `/v1/support/tickets/${id}`);
+  }
+  createTicket(body: CreateTicketInput) {
+    return this.request<SupportTicketDto>('POST', '/v1/support/tickets', body);
+  }
+  replyTicket(id: string, body: string) {
+    return this.request<SupportTicketDto>('POST', `/v1/support/tickets/${id}/messages`, { body });
+  }
+  closeTicket(id: string) {
+    return this.request<SupportTicketDto>('POST', `/v1/support/tickets/${id}/close`);
+  }
+
+  exportMyData() {
+    return this.request<Record<string, unknown>>('GET', '/v1/me/export');
+  }
+  deleteAccount(confirm: string) {
+    return this.request<void>('POST', '/v1/me/delete', { confirm });
+  }
+
   driverCancelRide(rideId: string, reason?: string) {
     return this.request<void>('POST', `/v1/driver/rides/${rideId}/cancel`, reason ? { reason } : {});
   }

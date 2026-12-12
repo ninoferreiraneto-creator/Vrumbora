@@ -18,6 +18,13 @@ import { HealthModule } from './modules/health/index.js';
 import { RealtimeModule } from './modules/realtime/index.js';
 import { RidesModule } from './modules/rides/index.js';
 import { FavoritesModule } from './modules/favorites/index.js';
+import { NotificationsModule } from './modules/notifications/index.js';
+import { SafetyModule } from './modules/safety/index.js';
+import { WalletModule } from './modules/wallet/index.js';
+import { PromotionsModule } from './modules/promotions/index.js';
+import { SupportModule } from './modules/support/index.js';
+import { ReportsModule } from './modules/reports/index.js';
+import { PrivacyModule } from './modules/privacy/index.js';
 
 @Module({})
 export class AppModule {
@@ -42,6 +49,13 @@ export class AppModule {
         DriversModule,
         FavoritesModule,
         RidesModule,
+        NotificationsModule,
+        SafetyModule,
+        WalletModule,
+        PromotionsModule,
+        SupportModule,
+        ReportsModule,
+        PrivacyModule,
         AuthModule,
         AdminModule,
         RealtimeModule,

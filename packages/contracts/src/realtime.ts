@@ -1,4 +1,6 @@
 import type { AppMode, DriverStatus } from './enums.js';
+import type { NotificationDto } from './safety.js';
+import type { ChangeTransferDto } from './wallet.js';
 import type { OfferStatus, RideOfferDto, RideRequestDto, RideStatus } from './rides.js';
 
 /** Envelope for every server → client WebSocket event. Clients dedupe by `id`. */
@@ -33,6 +35,12 @@ export interface ServerEvents {
   'favorite.share_received': { shareId: string; fromName: string };
   /** Someone asked you to join their trusted circle. */
   'trusted_contact.invited': { invitationId: string; ownerName: string };
+  /** A new item in your inbox (also sent as a push notification). */
+  'notification.new': NotificationDto;
+  /** Both sides: change-as-credits was proposed, confirmed, disputed or decided. */
+  'wallet.change.updated': ChangeTransferDto;
+  /** The safety team saw your SOS and is handling it. */
+  'safety.sos.acknowledged': { incidentId: string };
   /** Both sides: the ride changed; refetch GET /v1/rides/:id for the full picture. */
   'ride.status_changed': { rideId: string; status: RideStatus; at: string };
   /** Passenger: live position of the assigned driver. */

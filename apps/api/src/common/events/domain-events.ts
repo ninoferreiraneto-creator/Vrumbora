@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter } from 'node:events';
+import type { ChangeTransferDto, NotificationDto } from '@vrumbora/contracts';
 import type { AppMode, DriverStatus, OfferStatus, RideOfferDto, RideRequestDto, RideStatus } from '@vrumbora/contracts';
 
 /**
@@ -40,6 +41,18 @@ export interface DomainEvents {
   'ride.phase_changed': { rideId: string; passengerUserId: string; phase: 'PUBLIC_DISPATCH' };
   'favorite.share_received': { userId: string; shareId: string; fromName: string };
   'trusted_contact.invited': { userId: string; invitationId: string; ownerName: string };
+  /** Too many wrong safety PINs: the trip is locked and the safety team must look. */
+  'ride.pin_locked': { rideId: string; passengerUserId: string; driverProfileId: string };
+  /** Something for a user's inbox was created (the gateway forwards it as notification.new). */
+  'notification.created': { userId: string; notification: NotificationDto };
+  /** A driver sent change as credits: the passenger must confirm. */
+  'wallet.change.proposed': { passengerUserId: string; change: ChangeTransferDto; amountText: string };
+  /** Change was confirmed, disputed or decided by an operator. */
+  'wallet.change.resolved': { userIds: string[]; driverUserId: string | null; change: ChangeTransferDto };
+  /** The support team answered a help request. */
+  'support.replied': { userId: string; ticketId: string; subject: string };
+  /** Ops acknowledged an SOS. */
+  'safety.sos.acknowledged': { userId: string; incidentId: string };
   /** Passenger and driver (when assigned) must refresh the ride. */
   'ride.status_changed': { rideId: string; status: RideStatus; at: string; userIds: string[] };
   'ride.driver_location': {

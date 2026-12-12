@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ChangeTransferDto } from './wallet.js';
 import { LatLngSchema } from './pricing.js';
 
 export const RideStatus = {
@@ -23,6 +24,15 @@ export const CreateRideSchema = z.object({
   /** Passenger's price, between the quote's floor and maximum. */
   offerMinor: z.number().int().positive(),
   paymentMethod: z.enum(['CASH']).default('CASH'),
+  /** Pay part of the fare with wallet credits (where the country enabled credits). */
+  applyCredits: z.boolean().default(false),
+  /** Optional promotion code (Phase 9). */
+  promoCode: z
+    .string()
+    .trim()
+    .transform((s) => s.toUpperCase())
+    .pipe(z.string().regex(/^[A-Z0-9]{3,20}$/))
+    .optional(),
 });
 export type CreateRideInput = z.infer<typeof CreateRideSchema>;
 
@@ -43,6 +53,8 @@ export interface RideDriverDto {
   phoneE164: string | null;
   vehicle: { make: string; model: string; color: string; year: number; plateNumber: string } | null;
   location: { lat: number; lng: number; heading: number | null; at: string } | null;
+  /** Average stars (1–5) once the driver has ratings. */
+  ratingAvg: number | null;
 }
 
 export interface RideDto {
@@ -86,6 +98,21 @@ export interface RideDto {
   viewer: 'PASSENGER' | 'DRIVER';
   driver: RideDriverDto | null;
   passenger: { firstName: string | null; phoneE164: string | null } | null;
+  /** Safety PIN: the passenger sees the code until the trip starts. */
+  startPin: string | null;
+  /** Driver: the trip needs the passenger's PIN to start. */
+  pinRequired: boolean;
+  /** The viewer's own rating of this ride, once given (stars). */
+  myRating: number | null;
+  /** Phase 7: the passenger asked to pay part of the fare with wallet credits. */
+  applyCredits: boolean;
+  /** Set when the ride completes: credits used and the cash the driver collects. */
+  creditsAppliedMinor: number | null;
+  cashPayableMinor: number | null;
+  /** Promotion on this ride: the code while active, the discount once completed. */
+  promo: { code: string; discountMinor: number | null; status: 'RESERVED' | 'APPLIED' | 'RELEASED' } | null;
+  /** "Change as credits" for this ride, if the driver proposed it. */
+  change: ChangeTransferDto | null;
 }
 
 export interface ActiveRideResponse {

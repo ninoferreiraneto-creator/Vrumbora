@@ -8,6 +8,7 @@ import { errorMessage } from '../../lib/errors';
 import { formatDistance, formatFare, toMinutes } from '../../lib/format';
 import { localized } from '../../lib/use-driver-application';
 import { Body, Button, colors, ErrorText, Field, Title } from '../ui';
+import { PromoField, type AppliedPromo } from '../promo/PromoField';
 import { Card, Stepper } from './parts';
 
 interface Place {
@@ -38,6 +39,7 @@ export function BookingFlow({ onRequested }: { onRequested: (ride: RideDto) => v
   const [selected, setSelected] = useState<string | null>(null);
   const [offer, setOffer] = useState<number>(0);
   const [busy, setBusy] = useState(false);
+  const [promo, setPromo] = useState<AppliedPromo | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -106,7 +108,7 @@ export function BookingFlow({ onRequested }: { onRequested: (ride: RideDto) => v
     setBusy(true);
     setError(null);
     try {
-      onRequested(await api.requestRide({ quoteId: current.quoteId, offerMinor: offer, paymentMethod: 'CASH' }));
+      onRequested(await api.requestRide({ quoteId: current.quoteId, offerMinor: offer, paymentMethod: 'CASH', applyCredits: false, ...(promo ? { promoCode: promo.code } : {}) }));
     } catch (e) {
       // Quotes live 5 minutes: get fresh prices and let the passenger confirm again.
       if (e instanceof ApiError && e.code === 'QUOTE_EXPIRED') await fetchQuote(destination, selected);
@@ -200,6 +202,7 @@ export function BookingFlow({ onRequested }: { onRequested: (ride: RideDto) => v
               </Body>
             </Card>
           ) : null}
+          {current ? <PromoField quoteId={current.quoteId} applied={promo} onChange={setPromo} money={money} /> : null}
           <Body muted>{t('passenger.payCash')}</Body>
           <Button title={t('passenger.request', { fare: money(offer) })} onPress={() => void request()} loading={busy} disabled={!current} />
         </>

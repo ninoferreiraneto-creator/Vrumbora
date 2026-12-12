@@ -5,7 +5,8 @@ import { Alert, ScrollView } from 'react-native';
 import { api, ApiError } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { formatFare } from '../../lib/format';
-import { Body, Button, colors, ErrorText, Title } from '../ui';
+import { SosPanel } from '../safety/SosPanel';
+import { Body, Button, colors, ErrorText, Field, Title } from '../ui';
 import { Big, Card, LinkButton, navigationUrl, Row } from './parts';
 
 /** The driver's current trip: one obvious next step at a time. */
@@ -13,6 +14,7 @@ export function DriverTrip({ ride, onChanged, onReload }: { ride: RideDto; onCha
   const { t, i18n } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pin, setPin] = useState('');
   const money = (m: number) => formatFare(m, ride.currency, ride.currencyMinorUnit, i18n.language);
 
   const run = async (fn: () => Promise<void>) => {
@@ -28,7 +30,8 @@ export function DriverTrip({ ride, onChanged, onReload }: { ride: RideDto; onCha
     }
   };
 
-  const step = (s: 'arrived' | 'start' | 'complete') => run(async () => onChanged(await api.driverRideStep(ride.id, s)));
+  const step = (s: 'arrived' | 'start' | 'complete') =>
+    run(async () => onChanged(await api.driverRideStep(ride.id, s, s === 'start' && ride.pinRequired ? pin : undefined)));
   const cancel = () =>
     Alert.alert(t('driver.cancelTrip'), undefined, [
       { text: t('common.cancel'), style: 'cancel' },
@@ -59,10 +62,30 @@ export function DriverTrip({ ride, onChanged, onReload }: { ride: RideDto; onCha
         <LinkButton title={t('driver.navigate')} url={navigationUrl(target)} />
       </Card>
       {ride.status === 'DRIVER_ASSIGNED' ? <Button title={t('driver.arrived')} variant="driver" onPress={() => void step('arrived')} loading={busy} /> : null}
-      {ride.status === 'DRIVER_ARRIVED' ? <Button title={t('driver.startTrip')} variant="driver" onPress={() => void step('start')} loading={busy} /> : null}
+      {ride.status === 'DRIVER_ARRIVED' && ride.pinRequired ? (
+        <Field
+          label={t('safety.enterPin')}
+          value={pin}
+          onChangeText={(v) => setPin(v.replace(/[^0-9]/g, '').slice(0, 4))}
+          keyboardType="number-pad"
+          maxLength={4}
+          textContentType="oneTimeCode"
+          style={{ fontSize: 28, letterSpacing: 10, textAlign: 'center' }}
+        />
+      ) : null}
+      {ride.status === 'DRIVER_ARRIVED' ? (
+        <Button
+          title={t('driver.startTrip')}
+          variant="driver"
+          onPress={() => void step('start')}
+          loading={busy}
+          disabled={ride.pinRequired && pin.length !== 4}
+        />
+      ) : null}
       {ride.status === 'IN_PROGRESS' ? <Button title={t('driver.completeTrip')} variant="driver" onPress={() => void step('complete')} loading={busy} /> : null}
       {toPickup ? <Button title={t('driver.cancelTrip')} variant="secondary" onPress={cancel} disabled={busy} /> : null}
       <ErrorText>{error}</ErrorText>
+      <SosPanel rideId={ride.id} />
     </ScrollView>
   );
 }

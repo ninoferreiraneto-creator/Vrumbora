@@ -17,6 +17,20 @@ export function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** A small toggle pill (tags, categories). */
+export function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      onPress={onPress}
+      style={[styles.chip, on && styles.chipOn]}
+    >
+      <Text style={[styles.chipText, on && { color: '#FFFFFF' }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export function Big({ children }: { children: ReactNode }) {
   return <Text style={styles.big}>{children}</Text>;
 }
@@ -67,6 +81,9 @@ export const navigationUrl = (p: { lat: number; lng: number }) =>
   `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
 
 const styles = StyleSheet.create({
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: colors.border },
+  chipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  chipText: { fontSize: 14, color: colors.text },
   card: { borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 16, gap: 8, backgroundColor: colors.bg },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   label: { color: colors.muted, fontSize: 14 },

@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import {
   ErrorCode,
+  MAX_PIN_ATTEMPTS,
   type ActiveRideResponse,
   type CreateRideInput,
   type FavoriteDriverDto,
@@ -14,11 +16,13 @@ import type { UserPrincipal } from '../../common/auth/auth-context.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { isUniqueViolation } from '../../common/errors/pg-errors.js';
 import { DomainEventBus } from '../../common/events/domain-events.js';
-import { DB, type Database } from '../../infrastructure/database/database.module.js';
+import { DB, type Database, type DbOrTx } from '../../infrastructure/database/database.module.js';
 import { rideDispatchAttempts, rideOffers, rides } from '../../infrastructure/database/schema/index.js';
 import { REDIS } from '../../infrastructure/redis/redis.module.js';
 import { haversineM } from '../../infrastructure/routing/routing.js';
 import { FavoritesFacade } from '../favorites/index.js';
+import { LedgerFacade } from '../ledger/index.js';
+import { PromotionsFacade } from '../promotions/index.js';
 import { DriverLocationStore, type DriverLiveState } from '../location/index.js';
 import { PricingService } from '../pricing/index.js';
 import { DispatchService } from './dispatch.service.js';
@@ -29,6 +33,10 @@ export const traceKey = (rideId: string) => `ride:trace:${rideId}`;
 const TRACE_TTL_SEC = 2 * 24 * 60 * 60;
 /** Trip path simplification tolerance in degrees (~5 m): keeps the shape, drops jitter. */
 const TRACE_SIMPLIFY_DEG = 0.00005;
+
+/** A 4-digit code from a cryptographic random source. */
+const newPin = () => String(randomInt(0, 10_000)).padStart(4, '0');
+const safeEqual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 @Injectable()
 export class RidesService {
@@ -41,6 +49,8 @@ export class RidesService {
     private readonly store: DriverLocationStore,
     private readonly events: DomainEventBus,
     private readonly favorites: FavoritesFacade,
+    private readonly ledger: LedgerFacade,
+    private readonly promos: PromotionsFacade,
   ) {}
 
   // ---- Passenger -------------------------------------------------------------------------
@@ -64,6 +74,7 @@ export class RidesService {
       });
     }
 
+    if (input.applyCredits) await this.assertCreditsEnabled(quote.cityId);
     const searchMs = rule.dispatchRadiiM.length * rule.ringTimeoutSec * 1000;
     let rideId: string;
     try {
@@ -93,11 +104,17 @@ export class RidesService {
             maximumOfferFareMinor: quote.maximumOfferFareMinor,
             passengerOfferMinor: input.offerMinor,
             paymentMethod: input.paymentMethod,
+            applyCredits: input.applyCredits,
             requestedAt: now,
           })
           .returning({ id: rides.id });
         await this.repo.history(tx, { rideId: row!.id, from: null, to: 'SEARCHING', actor: 'PASSENGER', actorId: userId });
         await tx.insert(rideOffers).values({ rideId: row!.id, kind: 'PASSENGER_OFFER', amountMinor: input.offerMinor, createdAt: now });
+        if (input.promoCode) {
+          const country = await this.ledger.countryForCity(quote.cityId, tx);
+          if (!country) throw new AppError(ErrorCode.PROMO_INVALID);
+          await this.promos.reserve(tx, { userId, rideId: row!.id, countryId: country.countryId, code: input.promoCode, offerMinor: input.offerMinor }, now);
+        }
         return row!.id;
       });
     } catch (e) {
@@ -280,6 +297,10 @@ export class RidesService {
             assignedAt: now,
             assignedVia: p.via,
             dispatchDeadlineAt: null,
+            // Safety PIN, only for passengers who turned it on.
+            startPin: sql`CASE WHEN EXISTS (SELECT 1 FROM passenger_profiles pp
+              WHERE pp.user_id = ${rides.passengerUserId} AND pp.safety_pin_enabled) THEN ${newPin()} ELSE NULL END`,
+            pinFailedAttempts: 0,
             version: sql`${rides.version} + 1`,
           })
           .where(and(eq(rides.id, rideId), eq(rides.status, 'SEARCHING')))
@@ -364,10 +385,36 @@ export class RidesService {
     return this.view(rideId, 'DRIVER');
   }
 
-  async start(driverProfileId: string, rideId: string, now = new Date()): Promise<RideDto> {
+  async start(driverProfileId: string, rideId: string, pin: string | undefined, now = new Date()): Promise<RideDto> {
+    await this.checkPin(driverProfileId, rideId, pin);
     await this.redis.del(traceKey(rideId));
     await this.driverStep(driverProfileId, rideId, 'START', { startedAt: now }, now);
     return this.view(rideId, 'DRIVER');
+  }
+
+  /**
+   * Safety PIN: the trip starts only with the passenger's code. Wrong codes are counted in
+   * the database (atomic increment), and after MAX_PIN_ATTEMPTS the trip is locked and the
+   * safety team is alerted: someone may be trying to take a passenger who is not theirs.
+   */
+  private async checkPin(driverProfileId: string, rideId: string, pin: string | undefined): Promise<void> {
+    const ride = await this.rideOf(rideId);
+    if (ride.driverProfileId !== driverProfileId) throw new AppError(ErrorCode.NOT_FOUND);
+    if (!ride.startPin || ride.status !== 'DRIVER_ARRIVED') return;
+    if (ride.pinFailedAttempts >= MAX_PIN_ATTEMPTS) throw new AppError(ErrorCode.PIN_LOCKED);
+    if (!pin) throw new AppError(ErrorCode.PIN_REQUIRED);
+    if (safeEqual(pin, ride.startPin)) return;
+    const [r] = await this.db
+      .update(rides)
+      .set({ pinFailedAttempts: sql`${rides.pinFailedAttempts} + 1` })
+      .where(and(eq(rides.id, rideId), sql`${rides.pinFailedAttempts} < ${MAX_PIN_ATTEMPTS}`))
+      .returning({ attempts: rides.pinFailedAttempts });
+    const attempts = r?.attempts ?? MAX_PIN_ATTEMPTS;
+    if (attempts >= MAX_PIN_ATTEMPTS) {
+      this.events.publish('ride.pin_locked', { rideId, passengerUserId: ride.passengerUserId, driverProfileId });
+      throw new AppError(ErrorCode.PIN_LOCKED);
+    }
+    throw new AppError(ErrorCode.PIN_INVALID, undefined, { left: MAX_PIN_ATTEMPTS - attempts });
   }
 
   /** Ends the trip. Phase 4 is cash: the passenger pays the agreed fare to the driver. */
@@ -392,9 +439,28 @@ export class RidesService {
         ...(routeTrace ? { routeTrace: routeTrace as unknown as string } : {}),
       },
       now,
+      // Money moves in the same transaction as the status: both happen or neither does.
+      async (tx) => {
+        const country = await this.ledger.countryForCity(ride.cityId, tx);
+        if (!country) throw new Error(`city ${ride.cityId} has no country`);
+        const promoDiscountMinor = await this.promos.applyForRide(tx, rideId, ride.agreedFareMinor!, now);
+        const s = await this.ledger.settleRide(tx, {
+          promoDiscountMinor,
+          rideId,
+          passengerUserId: ride.passengerUserId,
+          driverProfileId,
+          currency: ride.currency,
+          fareMinor: ride.agreedFareMinor!,
+          applyCredits: ride.applyCredits,
+          country,
+        });
+        return { creditsAppliedMinor: s.creditsAppliedMinor, cashPayableMinor: s.cashPayableMinor, promoDiscountMinor: s.promoDiscountMinor };
+      },
     );
     await this.redis.del(traceKey(rideId));
     await this.releaseDriver(driverProfileId, rideId);
+    // Over the country's debt limit: no new rides until the driver settles with the company.
+    if (await this.ledger.driverOverDebtLimit(driverProfileId, ride.cityId)) await this.store.remove(driverProfileId);
     return this.view(rideId, 'DRIVER');
   }
 
@@ -420,6 +486,8 @@ export class RidesService {
           assignedAt: null,
           arrivedAt: null,
           assignedVia: null,
+          startPin: null,
+          pinFailedAttempts: 0,
           dispatchRing: 0,
           searchExpiresAt: new Date(now.getTime() + searchMs),
           version: sql`${rides.version} + 1`,
@@ -452,15 +520,17 @@ export class RidesService {
     action: RideAction,
     set: Partial<typeof rides.$inferInsert>,
     now: Date,
+    inTx?: (tx: DbOrTx) => Promise<Partial<typeof rides.$inferInsert>>,
   ): Promise<void> {
     const ride = await this.rideOf(rideId);
     if (ride.driverProfileId !== driverProfileId) throw new AppError(ErrorCode.NOT_FOUND);
     const from = ride.status as RideStatus;
     const to = nextStatus(from, action, 'DRIVER');
     await this.db.transaction(async (tx) => {
+      const more = inTx ? await inTx(tx) : {};
       const res = await tx
         .update(rides)
-        .set({ ...set, status: to, version: sql`${rides.version} + 1` })
+        .set({ ...set, ...more, status: to, version: sql`${rides.version} + 1` })
         .where(and(eq(rides.id, rideId), eq(rides.status, from), eq(rides.driverProfileId, driverProfileId)))
         .returning({ id: rides.id });
       if (res.length === 0) throw new AppError(ErrorCode.INVALID_RIDE_TRANSITION);
@@ -484,6 +554,32 @@ export class RidesService {
     this.events.publish('ride.status_changed', { rideId: ride.id, status, at: now.toISOString(), userIds });
   }
 
+  private async assertCreditsEnabled(cityId: string): Promise<void> {
+    const country = await this.ledger.countryForCity(cityId);
+    if (!country?.creditsEnabled) throw new AppError(ErrorCode.CREDITS_DISABLED);
+  }
+
+  /** The passenger may switch "use my credits" on or off until the trip is completed. */
+  async setPayment(userId: string, rideId: string, applyCredits: boolean): Promise<RideDto> {
+    const ride = await this.rideOf(rideId);
+    if (ride.passengerUserId !== userId) throw new AppError(ErrorCode.NOT_FOUND);
+    if (applyCredits) await this.assertCreditsEnabled(ride.cityId);
+    const res = await this.db
+      .update(rides)
+      .set({ applyCredits, version: sql`${rides.version} + 1` })
+      .where(
+        and(
+          eq(rides.id, rideId),
+          eq(rides.passengerUserId, userId),
+          sql`${rides.status} IN ('SEARCHING','DRIVER_ASSIGNED','DRIVER_ARRIVED','IN_PROGRESS')`,
+        ),
+      )
+      .returning({ id: rides.id });
+    if (res.length === 0) throw new AppError(ErrorCode.PAYMENT_LOCKED);
+    if (ride.applyCredits !== applyCredits) await this.announce(ride, ride.status as RideStatus, new Date());
+    return this.view(rideId, 'PASSENGER');
+  }
+
   async rideOf(rideId: string): Promise<RideRow> {
     const [ride] = await this.db.select().from(rides).where(eq(rides.id, rideId)).limit(1);
     if (!ride) throw new AppError(ErrorCode.NOT_FOUND);
@@ -498,7 +594,11 @@ export class RidesService {
 
   private async toDto(v: NonNullable<Awaited<ReturnType<RidesRepository['findView']>>>, viewer: 'PASSENGER' | 'DRIVER') {
     const state = v.ride.driverProfileId ? await this.store.get(v.ride.driverProfileId) : null;
-    return toRideDto(v, viewer, state);
+    const done = v.ride.status === 'COMPLETED';
+    const myRating = done ? await this.repo.ratingStars(v.ride.id, viewer) : null;
+    const change = done ? await this.repo.changeFor(v.ride.id, v.currencyMinorUnit, v.driverFirstName) : null;
+    const promo = await this.promos.forRide(v.ride.id);
+    return toRideDto(v, viewer, state, myRating, change, promo);
   }
 
   async appendTrace(rideId: string, points: { lat: number; lng: number }[]): Promise<void> {

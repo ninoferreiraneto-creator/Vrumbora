@@ -6,6 +6,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   char,
   check,
   index,
@@ -73,6 +74,13 @@ export const rides = pgTable(
     passengerOfferMinor: minor('passenger_offer_minor').notNull(),
     agreedFareMinor: minor('agreed_fare_minor'),
     paymentMethod: text('payment_method').notNull().default('CASH'),
+    /** Phase 7: the passenger chose to pay part of the fare with wallet credits. */
+    applyCredits: boolean('apply_credits').notNull().default(false),
+    /** Set at completion: credits taken from the wallet and the cash still to be paid. */
+    creditsAppliedMinor: minor('credits_applied_minor'),
+    cashPayableMinor: minor('cash_payable_minor'),
+    /** Phase 9: promotion discount, set at completion (platform-funded). */
+    promoDiscountMinor: minor('promo_discount_minor'),
     assignedVia: text('assigned_via'),
     requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
     assignedAt: timestamp('assigned_at', { withTimezone: true }),
@@ -85,6 +93,9 @@ export const rides = pgTable(
     actualDistanceM: integer('actual_distance_m'),
     actualDurationS: integer('actual_duration_s'),
     routeTrace: geographyLineString('route_trace'),
+    /** Safety PIN (Phase 8): the passenger tells it to the driver, who must enter it to start. */
+    startPin: text('start_pin'),
+    pinFailedAttempts: smallint('pin_failed_attempts').notNull().default(0),
     version: integer('version').notNull().default(1),
   },
   (t) => [
@@ -119,6 +130,14 @@ export const rides = pgTable(
     ),
     check('rides_cancelled_by_chk', sql`${t.cancelledBy} IS NULL OR ${t.cancelledBy} IN ('PASSENGER','DRIVER','SYSTEM','ADMIN')`),
     check('rides_completed_chk', sql`${t.status} <> 'COMPLETED' OR (${t.startedAt} IS NOT NULL AND ${t.completedAt} IS NOT NULL)`),
+    check(
+      'rides_settlement_chk',
+      sql`(${t.creditsAppliedMinor} IS NULL) = (${t.cashPayableMinor} IS NULL)
+        AND (${t.cashPayableMinor} IS NULL OR (${t.creditsAppliedMinor} >= 0 AND ${t.cashPayableMinor} >= 0
+          AND coalesce(${t.promoDiscountMinor}, 0) >= 0
+          AND ${t.creditsAppliedMinor} + ${t.cashPayableMinor} + coalesce(${t.promoDiscountMinor}, 0) = ${t.agreedFareMinor}))`,
+    ),
+    check('rides_start_pin_chk', sql`${t.startPin} IS NULL OR ${t.startPin} ~ '^[0-9]{4}$'`),
     uniqueIndex('rides_one_active_per_passenger')
       .on(t.passengerUserId)
       .where(sql`${t.status} IN ('SEARCHING','DRIVER_ASSIGNED','DRIVER_ARRIVED','IN_PROGRESS')`),

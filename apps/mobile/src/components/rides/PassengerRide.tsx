@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import type { RideDto } from '@vrumbora/contracts';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +10,14 @@ import { rideEvents } from '../../lib/ride-events';
 import { Body, Button, colors, ErrorText, Title } from '../ui';
 import { Big, Card, LinkButton, Row } from './parts';
 import { PassengerNegotiation } from './PassengerNegotiation';
+import { PinCard } from '../safety/PinCard';
+import { RatingCard } from '../safety/RatingCard';
+import { ReportIncident } from '../safety/ReportIncident';
+import { ShareTrip } from '../safety/ShareTrip';
+import { SosPanel } from '../safety/SosPanel';
+import { ChangeConfirmCard } from '../wallet/ChangeConfirmCard';
+import { DriverChangeCard } from '../wallet/DriverChangeCard';
+import { UseCreditsToggle } from '../wallet/UseCreditsToggle';
 
 /** The passenger's live ride: searching → driver coming → arrived → on the way. */
 export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (r: RideDto) => void }) {
@@ -100,6 +109,10 @@ export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (
               {driver.phoneE164 ? <LinkButton title={t('passenger.call')} url={`tel:${driver.phoneE164}`} /> : null}
             </Card>
           ) : null}
+          {ride.startPin ? <PinCard pin={ride.startPin} /> : null}
+          <UseCreditsToggle ride={ride} onChanged={onChanged} />
+          <ShareTrip rideId={ride.id} />
+          <SosPanel rideId={ride.id} />
         </>
       )}
       <Card>
@@ -139,6 +152,10 @@ export function FinishedRide({ ride, onDone }: { ride: RideDto; onDone: () => vo
   };
   const money = (m: number) => formatFare(m, ride.currency, ride.currencyMinorUnit, i18n.language);
   const driverView = ride.viewer === 'DRIVER';
+  const [change, setChange] = useState(ride.change);
+  useEffect(() => rideEvents.subscribe('wallet.change.updated', (c) => (c.rideId === ride.id ? setChange(c) : undefined)), [ride.id]);
+  // With credits applied the cash part is smaller than the agreed fare.
+  const cash = ride.cashPayableMinor ?? ride.agreedFareMinor ?? ride.offerMinor;
   return (
     <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 32 }}>
       {ride.status === 'COMPLETED' ? (
@@ -146,11 +163,14 @@ export function FinishedRide({ ride, onDone }: { ride: RideDto; onDone: () => vo
           <Title>{driverView ? t('driver.tripDone') : t('passenger.completed')}</Title>
           <Card highlight={driverView ? colors.driver : colors.brand}>
             <Big>
-              {driverView
-                ? t('driver.collect', { fare: money(ride.agreedFareMinor ?? ride.offerMinor) })
-                : t('passenger.payAmount', { fare: money(ride.agreedFareMinor ?? ride.offerMinor) })}
+              {driverView ? t('driver.collect', { fare: money(cash) }) : t('passenger.payAmount', { fare: money(cash) })}
             </Big>
+            {ride.promo?.status === 'APPLIED' && ride.promo.discountMinor ? (
+              <Body muted>{t('promo.discount', { amount: money(ride.promo.discountMinor) })}</Body>
+            ) : null}
+            {ride.creditsAppliedMinor ? <Body muted>{t('wallet.creditsUsed', { amount: money(ride.creditsAppliedMinor) })}</Body> : null}
           </Card>
+          {driverView ? <DriverChangeCard ride={ride} /> : change ? <ChangeConfirmCard change={change} onResolved={setChange} /> : null}
           {!driverView && ride.driver ? (
             <Card>
               <Body>{saved ? t('trust.saved', { name: ride.driver.firstName ?? '' }) : t('trust.saveHint')}</Body>
@@ -165,6 +185,13 @@ export function FinishedRide({ ride, onDone }: { ride: RideDto; onDone: () => vo
               <ErrorText>{saveError}</ErrorText>
             </Card>
           ) : null}
+          <RatingCard ride={ride} />
+          <ReportIncident rideId={ride.id} />
+          <Button
+            variant="secondary"
+            title={t('support.aboutTrip')}
+            onPress={() => router.push({ pathname: driverView ? '/driver/help' : '/passenger/help', params: { rideId: ride.id } })}
+          />
         </>
       ) : ride.status === 'NO_DRIVERS_FOUND' ? (
         <>

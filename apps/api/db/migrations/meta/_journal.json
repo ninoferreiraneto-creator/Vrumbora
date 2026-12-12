@@ -64,6 +64,27 @@
       "when": 1796884752054,
       "tag": "0008_trusted_network",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797028829965,
+      "tag": "0009_safety",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797034505813,
+      "tag": "0010_wallet",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797077270516,
+      "tag": "0011_operations",
+      "breakpoints": true
     }
   ]
 }
