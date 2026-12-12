@@ -13,6 +13,8 @@ Accessible, affordable, internationally scalable ride-hailing platform.
 
 Architecture: [`docs/PHASE-1-ARCHITECTURE.md`](docs/PHASE-1-ARCHITECTURE.md) · Foundation: [`docs/PHASE-2-FOUNDATION.md`](docs/PHASE-2-FOUNDATION.md) · Driver onboarding & KYC: [`docs/PHASE-3-DRIVER-KYC.md`](docs/PHASE-3-DRIVER-KYC.md) · Rides, pricing & dispatch: [`docs/PHASE-4-RIDES.md`](docs/PHASE-4-RIDES.md) · Negotiation: [`docs/PHASE-5-NEGOTIATION.md`](docs/PHASE-5-NEGOTIATION.md) · Trusted drivers: [`docs/PHASE-6-TRUSTED-DRIVERS.md`](docs/PHASE-6-TRUSTED-DRIVERS.md) · Safety: [`docs/PHASE-8-SAFETY.md`](docs/PHASE-8-SAFETY.md) · Wallet & digital change: [`docs/PHASE-7-WALLET.md`](docs/PHASE-7-WALLET.md) · Operations: [`docs/PHASE-9-OPERATIONS.md`](docs/PHASE-9-OPERATIONS.md)
 
+**Apresentação institucional e demonstração (PT):** [`docs/apresentacao/`](docs/apresentacao/README.md) · **Guia de lançamento (PT):** [`docs/GUIA-LANCAMENTO.md`](docs/GUIA-LANCAMENTO.md)
+
 ## Quick start (local)
 
 Requirements: Node 22+, pnpm 10 (`corepack enable`), Docker.

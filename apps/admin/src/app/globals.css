@@ -125,3 +125,8 @@ a.button { display: inline-block; padding: 0.5rem 0.9rem; border-radius: 8px; te
 .audit-details { max-width: 28rem; word-break: break-word; }
 .rule-grid label.check-label { display: flex; align-items: center; gap: 0.5rem; align-self: center; }
 .rule-grid label.check-label input { width: auto; }
+.demo-code { font-size: 1.4rem; letter-spacing: 0.15em; font-variant-numeric: tabular-nums; }
+.waiting { display: grid; gap: 0.4rem; padding-left: 1.25rem; }
+.kpi { min-width: 0; }
+.kpi-value.long { font-size: 1.15rem; overflow-wrap: anywhere; }
+.report-grid .facts dd { white-space: nowrap; }
