@@ -434,7 +434,8 @@ export class RidesService {
       'COMPLETE',
       {
         completedAt: now,
-        actualDistanceM: Math.round(actualDistanceM),
+        // Without a GPS trace there is no measured distance (null, not 0 km).
+        actualDistanceM: points.length >= 2 ? Math.round(actualDistanceM) : null,
         actualDurationS: ride.startedAt ? Math.max(0, Math.round((now.getTime() - ride.startedAt.getTime()) / 1000)) : null,
         ...(routeTrace ? { routeTrace: routeTrace as unknown as string } : {}),
       },

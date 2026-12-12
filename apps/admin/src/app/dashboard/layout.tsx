@@ -24,6 +24,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     ...(can(['OPS_MANAGER', 'FINANCE']) ? [{ href: '/dashboard/promos', label: await t('admin.promos.title') }] : []),
     ...(can(['ANALYST', 'OPS_MANAGER', 'FINANCE']) ? [{ href: '/dashboard/reports', label: await t('admin.reports.title') }] : []),
     ...(can([]) ? [{ href: '/dashboard/audit', label: await t('admin.audit.title') }] : []),
+    // Demo deployments only (DEMO_MODE=true on both the API and this console).
+    ...(can([]) && process.env.DEMO_MODE === 'true' ? [{ href: '/dashboard/demo', label: await t('admin.demo.title') }] : []),
   ];
 
   return (

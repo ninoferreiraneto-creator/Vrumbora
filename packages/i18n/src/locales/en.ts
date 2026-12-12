@@ -686,6 +686,17 @@ export const en = {
       date: 'Day',
       cancelled: 'Cancelled',
     },
+    home: { today: 'Today', week: 'Last 7 days', fullReport: 'Full report', waiting: 'Waiting for the team' },
+    demo: {
+      title: 'Demo sign-in codes',
+      warning: 'DEMO ENVIRONMENT: fictitious data. Codes are shown here instead of being sent by SMS.',
+      hint: 'Ask for a code in the app, then read it here. The page refreshes every 5 seconds.',
+      none: 'No codes requested in the last few minutes.',
+      phone: 'Phone',
+      code: 'Code',
+      sent: 'Requested',
+      expires: 'Valid until',
+    },
     audit: {
       title: 'Audit log',
       when: 'When',
