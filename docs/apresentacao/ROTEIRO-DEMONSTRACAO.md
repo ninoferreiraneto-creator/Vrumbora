@@ -103,5 +103,5 @@ que nunca vai para o GitHub.
 | *Quem define os preços?* | A operadora, por cidade e categoria, com regras públicas e versionadas. A negociação fica sempre dentro de limites. |
 | *E se um motorista tiver documentos caducados?* | Deixa de receber viagens automaticamente até os renovar. |
 | *Onde ficam os dados?* | Numa cloud com cópias de segurança e encriptação. O país e o fornecedor podem ser escolhidos conforme a lei. |
-| *Funciona noutras cidades?* | Sim. Países, cidades, moedas e preços são configurados no painel, sem alterar o código. |
+| *Funciona noutras cidades?* | Sim. Países, cidades, moedas e preços são dados configuráveis: não é preciso alterar o código nem publicar uma nova versão. |
 | *Os créditos são legais?* | Por isso estão desligados por país até haver parecer jurídico. Na demonstração estão ligados apenas para mostrar. |
