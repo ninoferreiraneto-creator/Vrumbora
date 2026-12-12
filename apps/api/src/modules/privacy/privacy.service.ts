@@ -27,6 +27,7 @@ import {
 } from '../../infrastructure/database/schema/index.js';
 import { AuditService } from '../admin/index.js';
 import { SessionService } from '../auth/index.js';
+import { LedgerFacade } from '../ledger/index.js';
 import { DriverLocationStore } from '../location/index.js';
 
 const ACTIVE = ['SEARCHING', 'DRIVER_ASSIGNED', 'DRIVER_ARRIVED', 'IN_PROGRESS'] as const;
@@ -44,6 +45,7 @@ export class PrivacyService {
     private readonly audit: AuditService,
     private readonly store: DriverLocationStore,
     private readonly sessions: SessionService,
+    private readonly ledger: LedgerFacade,
   ) {}
 
   async export(userId: string): Promise<Record<string, unknown>> {
@@ -143,7 +145,7 @@ export class PrivacyService {
   }
 
   /** Irreversible. Refused while something still ties the person to an open obligation. */
-  async deleteAccount(userId: string, confirm: string, now = new Date()): Promise<void> {
+  async deleteAccount(userId: string, confirm: string, forfeitCredits = false, now = new Date()): Promise<void> {
     if (!['DELETE', 'APAGAR', 'ELIMINAR'].includes(confirm.toUpperCase())) throw new AppError(ErrorCode.CONFIRMATION_REQUIRED);
     const [driver] = await this.db.select({ id: driverProfiles.id }).from(driverProfiles).where(eq(driverProfiles.userId, userId));
     const [active] = await this.db
@@ -152,15 +154,41 @@ export class PrivacyService {
       .where(and(inArray(rides.status, [...ACTIVE]), or(eq(rides.passengerUserId, userId), driver ? eq(rides.driverProfileId, driver.id) : sql`false`)))
       .limit(1);
     if (active) throw new AppError(ErrorCode.ACTIVE_RIDE_IN_PROGRESS);
-    // Credits left, or money owed either way with the company, must be settled first.
-    const [balance] = await this.db
-      .select({ id: ledgerAccounts.id })
-      .from(ledgerAccounts)
-      .where(and(ne(ledgerAccounts.balanceMinor, 0), or(eq(ledgerAccounts.userId, userId), driver ? eq(ledgerAccounts.driverProfileId, driver.id) : sql`false`)))
-      .limit(1);
-    if (balance) throw new AppError(ErrorCode.ACCOUNT_HAS_BALANCE);
-
     await this.db.transaction(async (tx) => {
+      // Money owed either way between a driver and the company must be settled first.
+      if (driver) {
+        const [owed] = await tx
+          .select({ id: ledgerAccounts.id })
+          .from(ledgerAccounts)
+          .where(and(eq(ledgerAccounts.driverProfileId, driver.id), ne(ledgerAccounts.balanceMinor, 0)))
+          .limit(1)
+          .for('update');
+        if (owed) throw new AppError(ErrorCode.ACCOUNT_HAS_BALANCE);
+      }
+      // Unused passenger credits cannot be cashed out: the person may give them up, but
+      // only knowingly. Locked so a change confirmed at the same moment is not lost.
+      const credits = await tx
+        .select({ currency: ledgerAccounts.currency, balanceMinor: ledgerAccounts.balanceMinor })
+        .from(ledgerAccounts)
+        .where(and(eq(ledgerAccounts.userId, userId), eq(ledgerAccounts.ownerType, 'USER_CREDITS'), ne(ledgerAccounts.balanceMinor, 0)))
+        .for('update');
+      if (credits.length > 0 && !forfeitCredits) {
+        const c = credits[0]!;
+        throw new AppError(ErrorCode.CREDITS_FORFEIT_REQUIRED, undefined, { currency: c.currency, amountMinor: c.balanceMinor });
+      }
+      for (const c of credits) {
+        await this.ledger.post(tx, {
+          type: 'ADJUSTMENT',
+          currency: c.currency,
+          idempotencyKey: `privacy:${userId}:forfeit:${c.currency}`,
+          createdBy: { type: 'USER', id: userId },
+          memo: 'Unused credits given up when the account was deleted',
+          lines: [
+            { owner: { type: 'USER_CREDITS', userId }, amountMinor: -c.balanceMinor, kind: 'ADJUSTMENT' },
+            { owner: { type: 'PLATFORM', code: 'ADJUSTMENTS' }, amountMinor: c.balanceMinor, kind: 'ADJUSTMENT' },
+          ],
+        });
+      }
       await tx
         .update(users)
         .set({
@@ -180,7 +208,7 @@ export class PrivacyService {
       await tx.delete(favoriteDrivers).where(eq(favoriteDrivers.passengerUserId, userId));
       await tx.delete(notifications).where(eq(notifications.userId, userId));
       if (driver) await tx.update(driverProfiles).set({ status: 'SUSPENDED' }).where(eq(driverProfiles.id, driver.id));
-      await this.audit.record({ actorType: 'USER', actorId: userId, action: 'privacy.account_deleted', entityType: 'USER', entityId: userId }, tx);
+      await this.audit.record({ actorType: 'USER', actorId: userId, action: 'privacy.account_deleted', entityType: 'USER', entityId: userId, metadata: { creditsForfeited: credits } }, tx);
     });
     // Drop the cached auth state so the old access token stops working at once.
     await this.sessions.invalidateUserAuthState(userId);

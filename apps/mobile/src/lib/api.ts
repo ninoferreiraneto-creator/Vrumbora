@@ -395,8 +395,8 @@ class ApiClient {
   exportMyData() {
     return this.request<Record<string, unknown>>('GET', '/v1/me/export');
   }
-  deleteAccount(confirm: string) {
-    return this.request<void>('POST', '/v1/me/delete', { confirm });
+  deleteAccount(confirm: string, forfeitCredits = false) {
+    return this.request<void>('POST', '/v1/me/delete', { confirm, forfeitCredits });
   }
 
   driverCancelRide(rideId: string, reason?: string) {

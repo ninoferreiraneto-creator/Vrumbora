@@ -1,12 +1,13 @@
 import { Module } from '@nestjs/common';
 import { AdminModule } from '../admin/index.js';
 import { AuthModule } from '../auth/index.js';
+import { LedgerModule } from '../ledger/index.js';
 import { LocationModule } from '../location/index.js';
 import { AdminAuditController, PrivacyController } from './privacy.controller.js';
 import { PrivacyService } from './privacy.service.js';
 
 @Module({
-  imports: [AdminModule, AuthModule, LocationModule],
+  imports: [AdminModule, AuthModule, LedgerModule, LocationModule],
   controllers: [PrivacyController, AdminAuditController],
   providers: [PrivacyService],
 })

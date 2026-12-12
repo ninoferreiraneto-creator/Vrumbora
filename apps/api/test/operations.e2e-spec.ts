@@ -12,9 +12,10 @@ import type {
   SupportTicketDto,
 } from '@vrumbora/contracts';
 import { eq } from 'drizzle-orm';
+import { LedgerFacade } from '../src/modules/ledger/index.js';
 import { totp } from '../src/common/crypto/totp.js';
 import { VEHICLE_CATEGORY_IDS } from '../src/infrastructure/database/seed.js';
-import { cities, users } from '../src/infrastructure/database/schema/index.js';
+import { cities, rides, users } from '../src/infrastructure/database/schema/index.js';
 import { createAdmin, createTestApp, login, makeApprovedDriver, nextPhone, resetRateLimits, type TestContext } from './setup/test-app.js';
 
 const PICKUP = { lat: -8.8383, lng: 13.2344, address: 'Marginal de Luanda' };
@@ -222,12 +223,14 @@ describe('Operations: promotions, support, reports, privacy and audit', () => {
       const ride = (await request(p.token, 201)).body as RideDto;
       const done = await finish(d, ride.id);
 
-      const today = new Date().toISOString().slice(0, 10);
+      // Report days are Luanda's calendar days, not UTC ones.
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Luanda' }).format(new Date());
       const analyst = await adminToken('ANALYST', [angolaId]);
       const s = (await as(analyst).get(`/v1/admin/reports/summary?from=${today}&to=${today}`).expect(200)).body as ReportSummary;
       expect(s.rides.completed).toBeGreaterThanOrEqual(1);
       expect(s.rides.requested).toBeGreaterThanOrEqual(s.rides.completed);
       expect(s.days).toHaveLength(1);
+      expect(s.timezone).toBe('Africa/Luanda');
       const aoa = s.money.find((m) => m.currency === 'AOA')!;
       expect(aoa.grossFareMinor).toBeGreaterThanOrEqual(done.agreedFareMinor!);
       expect(aoa.commissionMinor).toBeGreaterThanOrEqual(commission(done.agreedFareMinor!));
@@ -245,6 +248,25 @@ describe('Operations: promotions, support, reports, privacy and audit', () => {
       expect(csv.text).toContain(ride.id);
       expect(csv.text).not.toContain(p.phone);
       expect(csv.text).not.toContain('Paula');
+    });
+  });
+
+  describe('report days in local time', () => {
+    it('counts a trip at 00:30 in Luanda on that local day, not on the UTC day before', async () => {
+      const p = await passenger();
+      const d = await onlineDriver();
+      const ride = (await request(p.token, 201)).body as RideDto;
+      await finish(d, ride.id);
+      // 00:30 on 10 March 2026 in Luanda (UTC+1) is 23:30 on 9 March in UTC.
+      await ctx.db.update(rides).set({ requestedAt: new Date('2026-03-09T23:30:00Z') }).where(eq(rides.id, ride.id));
+      const analyst = await adminToken('ANALYST', [angolaId]);
+      const day10 = await as(analyst).get('/v1/admin/reports/rides.csv?from=2026-03-10&to=2026-03-10').expect(200);
+      expect(day10.text).toContain(`${ride.id},2026-03-09T23:30:00Z,2026-03-10 00:30`);
+      const day9 = await as(analyst).get('/v1/admin/reports/rides.csv?from=2026-03-09&to=2026-03-09').expect(200);
+      expect(day9.text).not.toContain(ride.id);
+      const s = (await as(analyst).get('/v1/admin/reports/summary?from=2026-03-10&to=2026-03-10').expect(200)).body as ReportSummary;
+      expect(s.days[0]).toMatchObject({ date: '2026-03-10' });
+      expect(s.days[0]!.requested).toBeGreaterThanOrEqual(1);
     });
   });
 
@@ -266,6 +288,30 @@ describe('Operations: promotions, support, reports, privacy and audit', () => {
       await ctx.redis.del(`otp:cooldown:${p.phone}`);
       const fresh = await passenger('Ana', p.phone);
       expect(fresh.userId).not.toBe(p.userId);
+    });
+
+    it('lets a passenger give up unused credits to delete the account, recorded in the books', async () => {
+      const p = await passenger('Clara');
+      const ledger = ctx.app.get(LedgerFacade);
+      await ctx.db.transaction((tx) =>
+        ledger.post(tx, {
+          type: 'ADJUSTMENT',
+          currency: 'AOA',
+          idempotencyKey: `test:credits:${p.userId}`,
+          createdBy: { type: 'SYSTEM' },
+          lines: [
+            { owner: { type: 'USER_CREDITS', userId: p.userId }, amountMinor: 120_000, kind: 'ADJUSTMENT' },
+            { owner: { type: 'PLATFORM', code: 'ADJUSTMENTS' }, amountMinor: -120_000, kind: 'ADJUSTMENT' },
+          ],
+        }),
+      );
+      const refused = (await as(p.token).post('/v1/me/delete', { confirm: 'APAGAR' }).expect(409)).body;
+      expect(refused.code).toBe('CREDITS_FORFEIT_REQUIRED');
+      expect(refused.params).toMatchObject({ currency: 'AOA', amountMinor: 120_000 });
+      await as(p.token).post('/v1/me/delete', { confirm: 'APAGAR', forfeitCredits: true }).expect(204);
+      expect(await ledger.balance({ type: 'USER_CREDITS', userId: p.userId }, 'AOA')).toBe(0);
+      const fin = await adminToken('FINANCE', [angolaId]);
+      expect(((await as(fin).get('/v1/admin/finance/reconciliation').expect(200)).body as ReconciliationReport).ok).toBe(true);
     });
 
     it('refuses deletion while money is owed or a ride is active', async () => {

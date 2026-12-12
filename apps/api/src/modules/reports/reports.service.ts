@@ -17,6 +17,8 @@ interface Range {
   until: string;
   cityIds: string[] | null;
   countryIds: string[] | null;
+  /** IANA zone whose calendar days the report uses (the cities' own zone, UTC if they differ). */
+  tz: string;
 }
 
 /**
@@ -94,8 +96,8 @@ export class ReportsService {
         count(r.id) FILTER (WHERE r.status = 'COMPLETED') AS completed,
         count(r.id) FILTER (WHERE r.status = 'CANCELLED') AS cancelled,
         count(r.id) FILTER (WHERE r.status = 'NO_DRIVERS_FOUND') AS no_drivers
-      FROM generate_series(${r.from}::timestamptz, ${r.until}::timestamptz - interval '1 day', interval '1 day') AS d(day)
-      LEFT JOIN rides r ON r.requested_at >= d.day AND r.requested_at < d.day + interval '1 day' AND ${rideScope}
+      FROM generate_series(${q.from}::date, ${q.to}::date, interval '1 day') AS d(day)
+      LEFT JOIN rides r ON ${inRange} AND (r.requested_at AT TIME ZONE ${r.tz})::date = d.day::date AND ${rideScope}
       GROUP BY d.day ORDER BY d.day`);
 
     const n = (v: unknown) => Number(v ?? 0);
@@ -105,6 +107,7 @@ export class ReportsService {
       from: q.from,
       to: q.to,
       cityId: q.cityId ?? null,
+      timezone: r.tz,
       rides: {
         requested,
         completed,
@@ -149,6 +152,7 @@ export class ReportsService {
     const r = await this.range(admin, q);
     const rows = await this.db.execute<Record<string, string | number | null>>(sql`
       SELECT r.id, to_char(r.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS requested_at,
+        to_char(r.requested_at AT TIME ZONE ${r.tz}, 'YYYY-MM-DD HH24:MI') AS requested_local,
         c.name_i18n->>'en' AS city, vc.code AS category, r.status, r.cancelled_by, r.assigned_via,
         r.currency, r.agreed_fare_minor, r.cash_payable_minor, r.credits_applied_minor, r.promo_discount_minor,
         round(coalesce(r.actual_distance_m, r.distance_m) / 1000.0, 2) AS distance_km,
@@ -156,15 +160,12 @@ export class ReportsService {
       FROM rides r JOIN cities c ON c.id = r.city_id JOIN vehicle_categories vc ON vc.id = r.vehicle_category_id
       WHERE r.requested_at >= ${r.from}::timestamptz AND r.requested_at < ${r.until}::timestamptz AND ${this.cityCond(sql`r.city_id`, r)}
       ORDER BY r.requested_at LIMIT ${CSV_LIMIT}`);
-    const cols = ['id', 'requested_at', 'city', 'category', 'status', 'cancelled_by', 'assigned_via', 'currency', 'agreed_fare_minor', 'cash_payable_minor', 'credits_applied_minor', 'promo_discount_minor', 'distance_km', 'duration_min'];
+    const cols = ['id', 'requested_at', 'requested_local', 'city', 'category', 'status', 'cancelled_by', 'assigned_via', 'currency', 'agreed_fare_minor', 'cash_payable_minor', 'credits_applied_minor', 'promo_discount_minor', 'distance_km', 'duration_min'];
     return [cols.join(','), ...rows.map((row) => cols.map((c) => csvCell(row[c])).join(','))].join('\r\n') + '\r\n';
   }
 
   private async range(admin: AdminPrincipal, q: ReportQuery): Promise<Range> {
-    const from = new Date(`${q.from}T00:00:00Z`);
-    const until = new Date(`${q.to}T00:00:00Z`);
-    until.setUTCDate(until.getUTCDate() + 1);
-    const days = (until.getTime() - from.getTime()) / 86_400_000;
+    const days = (Date.parse(`${q.to}T00:00:00Z`) - Date.parse(`${q.from}T00:00:00Z`)) / 86_400_000 + 1;
     if (!(days >= 1 && days <= MAX_DAYS)) {
       throw new AppError(ErrorCode.VALIDATION_FAILED, 'invalid date range', { issues: [{ path: 'to', message: `1 to ${MAX_DAYS} days, from ≤ to` }] });
     }
@@ -183,7 +184,17 @@ export class ReportsService {
       if (!c) throw new AppError(ErrorCode.NOT_FOUND);
       countryIds = [c.countryId];
     }
-    return { from: from.toISOString(), until: until.toISOString(), cityIds, countryIds };
+    // Days follow the local calendar of the cities in the report, so a trip at 00:30 in
+    // Luanda counts on that day. Cities in different zones fall back to UTC days.
+    const zones = await this.db
+      .selectDistinct({ tz: cities.timezone })
+      .from(cities)
+      .where(cityIds ? (cityIds.length ? inArray(cities.id, cityIds) : sql`false`) : undefined);
+    const tz = zones.length === 1 ? zones[0]!.tz : 'UTC';
+    const [b] = await this.db.execute<{ f: string; u: string }>(sql`
+      SELECT to_char((${q.from}::date)::timestamp AT TIME ZONE ${tz} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS f,
+             to_char((${q.to}::date + 1)::timestamp AT TIME ZONE ${tz} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS u`);
+    return { from: b!.f, until: b!.u, cityIds, countryIds, tz };
   }
 
   private cityCond(col: SQL, r: Range): SQL {

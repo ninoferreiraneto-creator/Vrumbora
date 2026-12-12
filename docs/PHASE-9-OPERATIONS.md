@@ -55,7 +55,10 @@ reports institutions usually ask for.
   - safety: SOS alerts, reports, PIN locks, average rating
   - support: requests opened and resolved
   - a daily series
-- Days are UTC calendar days. The maximum range is 366 days.
+- Days are **local calendar days** of the cities in the report: a trip at 00:30 in
+  Luanda counts on that Luanda day. When the cities in scope use different time
+  zones, the report falls back to UTC days. The zone used is returned as `timezone`
+  and shown on the page. The maximum range is 366 days.
 - `rides.csv` exports trips **without names or phone numbers**, up to 50 000 rows.
   CSV cells are quoted, and values starting with `= + - @` are neutralised so they
   cannot act as spreadsheet formulas. The admin console downloads it through a
@@ -66,8 +69,13 @@ reports institutions usually ask for.
 - `GET /v1/me/export` returns a JSON copy of everything held about the person. It
   is rate-limited and audited.
 - `POST /v1/me/delete` with `confirm` = `DELETE`, `APAGAR` or `ELIMINAR`:
-  - **Refused when:** a ride is active, or any money balance is not zero (unused
-    credits or a debt).
+  - **Refused when:** a ride is active, or a driver account is not settled (a debt,
+    or money the company still owes the driver).
+  - **Unused passenger credits:** credits cannot be cashed out, so the person may
+    give them up. Without `forfeitCredits: true` the API answers
+    `CREDITS_FORFEIT_REQUIRED` with the amount. The app shows the amount and asks
+    for an explicit tick. The credits move to the platform `ADJUSTMENTS` account
+    in an audited journal, so the books stay balanced.
   - **Anonymisation:**
     - Name and email are erased.
     - The phone becomes `deleted:<id>`, so the number can register again as a new
@@ -97,6 +105,8 @@ reports institutions usually ask for.
   - the support round trip and scope
   - reports and CSV without personal data
   - export, deletion, and re-registration of the same number
+  - giving up credits on deletion
+  - local-time report days
   - refusals while a ride is active or money is owed
   - audit visible only to the super admin
 - Unit tests cover the promo maths, CSV escaping, and settlement with a promotion.

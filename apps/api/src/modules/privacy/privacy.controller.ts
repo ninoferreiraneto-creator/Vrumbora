@@ -22,7 +22,7 @@ export class PrivacyController {
   @HttpCode(204)
   @Throttle({ default: { ttl: 3_600_000, limit: 5 } })
   async delete(@CurrentUser() user: UserPrincipal, @Body(new ZodPipe(DeleteAccountSchema)) dto: z.infer<typeof DeleteAccountSchema>): Promise<void> {
-    await this.privacy.deleteAccount(user.userId, dto.confirm);
+    await this.privacy.deleteAccount(user.userId, dto.confirm, dto.forfeitCredits);
   }
 }
 

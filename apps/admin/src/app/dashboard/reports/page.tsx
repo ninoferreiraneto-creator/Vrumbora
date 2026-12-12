@@ -53,7 +53,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           {await t('admin.reports.csv')}
         </a>
       </form>
-      <p className="muted small">{await t('admin.reports.utcNote')}</p>
+      <p className="muted small">{await t('admin.reports.utcNote', { timezone: r?.timezone ?? 'UTC' })}</p>
       {error ? <p className="error" role="alert">{await t(`errors.${error}`)}</p> : null}
 
       {r ? (

@@ -180,6 +180,8 @@ export interface ReportSummary {
   from: string;
   to: string;
   cityId: string | null;
+  /** IANA zone of the calendar days used (the cities' own zone; UTC when they differ). */
+  timezone: string;
   rides: {
     requested: number;
     completed: number;
@@ -217,6 +219,8 @@ export interface ReportSummary {
 export const DeleteAccountSchema = z.object({
   /** The user types this word to confirm (any case). */
   confirm: z.string().trim(),
+  /** The person accepts losing unused credits (they cannot be cashed out). */
+  forfeitCredits: z.boolean().default(false),
 });
 
 export interface AdminAuditItem {
