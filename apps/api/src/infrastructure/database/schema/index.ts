@@ -8,3 +8,5 @@ export * from './favorites.js';
 export * from './notifications.js';
 export * from './safety.js';
 export * from './ledger.js';
+export * from './support.js';
+export * from './promotions.js';

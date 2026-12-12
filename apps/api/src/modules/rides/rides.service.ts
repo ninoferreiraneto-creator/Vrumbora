@@ -22,6 +22,7 @@ import { REDIS } from '../../infrastructure/redis/redis.module.js';
 import { haversineM } from '../../infrastructure/routing/routing.js';
 import { FavoritesFacade } from '../favorites/index.js';
 import { LedgerFacade } from '../ledger/index.js';
+import { PromotionsFacade } from '../promotions/index.js';
 import { DriverLocationStore, type DriverLiveState } from '../location/index.js';
 import { PricingService } from '../pricing/index.js';
 import { DispatchService } from './dispatch.service.js';
@@ -49,6 +50,7 @@ export class RidesService {
     private readonly events: DomainEventBus,
     private readonly favorites: FavoritesFacade,
     private readonly ledger: LedgerFacade,
+    private readonly promos: PromotionsFacade,
   ) {}
 
   // ---- Passenger -------------------------------------------------------------------------
@@ -108,6 +110,11 @@ export class RidesService {
           .returning({ id: rides.id });
         await this.repo.history(tx, { rideId: row!.id, from: null, to: 'SEARCHING', actor: 'PASSENGER', actorId: userId });
         await tx.insert(rideOffers).values({ rideId: row!.id, kind: 'PASSENGER_OFFER', amountMinor: input.offerMinor, createdAt: now });
+        if (input.promoCode) {
+          const country = await this.ledger.countryForCity(quote.cityId, tx);
+          if (!country) throw new AppError(ErrorCode.PROMO_INVALID);
+          await this.promos.reserve(tx, { userId, rideId: row!.id, countryId: country.countryId, code: input.promoCode, offerMinor: input.offerMinor }, now);
+        }
         return row!.id;
       });
     } catch (e) {
@@ -436,7 +443,9 @@ export class RidesService {
       async (tx) => {
         const country = await this.ledger.countryForCity(ride.cityId, tx);
         if (!country) throw new Error(`city ${ride.cityId} has no country`);
+        const promoDiscountMinor = await this.promos.applyForRide(tx, rideId, ride.agreedFareMinor!, now);
         const s = await this.ledger.settleRide(tx, {
+          promoDiscountMinor,
           rideId,
           passengerUserId: ride.passengerUserId,
           driverProfileId,
@@ -445,7 +454,7 @@ export class RidesService {
           applyCredits: ride.applyCredits,
           country,
         });
-        return { creditsAppliedMinor: s.creditsAppliedMinor, cashPayableMinor: s.cashPayableMinor };
+        return { creditsAppliedMinor: s.creditsAppliedMinor, cashPayableMinor: s.cashPayableMinor, promoDiscountMinor: s.promoDiscountMinor };
       },
     );
     await this.redis.del(traceKey(rideId));
@@ -588,7 +597,8 @@ export class RidesService {
     const done = v.ride.status === 'COMPLETED';
     const myRating = done ? await this.repo.ratingStars(v.ride.id, viewer) : null;
     const change = done ? await this.repo.changeFor(v.ride.id, v.currencyMinorUnit, v.driverFirstName) : null;
-    return toRideDto(v, viewer, state, myRating, change);
+    const promo = await this.promos.forRide(v.ride.id);
+    return toRideDto(v, viewer, state, myRating, change, promo);
   }
 
   async appendTrace(rideId: string, points: { lat: number; lng: number }[]): Promise<void> {

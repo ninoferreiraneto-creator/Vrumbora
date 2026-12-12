@@ -21,6 +21,10 @@ import { FavoritesModule } from './modules/favorites/index.js';
 import { NotificationsModule } from './modules/notifications/index.js';
 import { SafetyModule } from './modules/safety/index.js';
 import { WalletModule } from './modules/wallet/index.js';
+import { PromotionsModule } from './modules/promotions/index.js';
+import { SupportModule } from './modules/support/index.js';
+import { ReportsModule } from './modules/reports/index.js';
+import { PrivacyModule } from './modules/privacy/index.js';
 
 @Module({})
 export class AppModule {
@@ -48,6 +52,10 @@ export class AppModule {
         NotificationsModule,
         SafetyModule,
         WalletModule,
+        PromotionsModule,
+        SupportModule,
+        ReportsModule,
+        PrivacyModule,
         AuthModule,
         AdminModule,
         RealtimeModule,

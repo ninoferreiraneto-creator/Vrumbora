@@ -298,6 +298,7 @@ export function toRideDto(
   driverState: DriverLiveState | null,
   myRating: number | null = null,
   change: ChangeTransferDto | null = null,
+  promo: RideDto['promo'] = null,
 ): RideDto {
   const r = v.ride;
   const status = r.status as RideStatus;
@@ -359,6 +360,7 @@ export function toRideDto(
     applyCredits: r.applyCredits,
     creditsAppliedMinor: r.creditsAppliedMinor,
     cashPayableMinor: r.cashPayableMinor,
+    promo,
     change,
   };
 }

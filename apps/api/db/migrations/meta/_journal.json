@@ -78,6 +78,13 @@
       "when": 1797034505813,
       "tag": "0010_wallet",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797077270516,
+      "tag": "0011_operations",
+      "breakpoints": true
     }
   ]
 }

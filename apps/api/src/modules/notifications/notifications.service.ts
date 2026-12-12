@@ -96,6 +96,17 @@ export class NotificationsService implements OnModuleInit {
         entityId: change.rideId,
       });
     });
+    this.events.subscribe('support.replied', ({ userId, ticketId, subject }) =>
+      this.notify({
+        userIds: [userId],
+        type: 'SUPPORT_REPLY',
+        titleKey: 'notify.supportReplyTitle',
+        bodyKey: 'notify.supportReplyBody',
+        params: { subject },
+        entityType: 'SUPPORT_TICKET',
+        entityId: ticketId,
+      }),
+    );
     // Ride progress: push only (the ride screen already shows it), for the passenger.
     this.events.subscribe('ride.status_changed', async ({ rideId, status }) => {
       const keys: Record<string, [string, string] | undefined> = {
