@@ -296,6 +296,7 @@ export const en = {
     debtLimit: 'Limit: {amount}',
     kind: {
       COMMISSION: 'Commission',
+      PROMO_DISCOUNT: 'Promotion (paid by VRUMBORA)',
       TAX_ON_COMMISSION: 'Tax on commission',
       CREDITS_REDEEMED: 'Credits used on a ride',
       CREDITS_REDEEMED_COMPENSATION: 'Credits paid by the passenger',

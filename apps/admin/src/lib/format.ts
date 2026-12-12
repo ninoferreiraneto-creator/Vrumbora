@@ -31,3 +31,10 @@ export function toMajorString(minor: number, minorUnit: number): string {
   const s = String(Math.abs(minor)).padStart(minorUnit + 1, '0');
   return `${minor < 0 ? '-' : ''}${s.slice(0, -minorUnit)}.${s.slice(-minorUnit)}`.replace(/\.?0+$/, '');
 }
+
+/** A UTC calendar day `offsetDays` from now, as yyyy-mm-dd (for date inputs and report ranges). */
+export function utcDay(offsetDays = 0): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + offsetDays);
+  return d.toISOString().slice(0, 10);
+}

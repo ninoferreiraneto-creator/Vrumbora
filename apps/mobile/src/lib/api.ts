@@ -1,4 +1,7 @@
 import type {
+  CreateTicketInput,
+  PromoPreviewDto,
+  SupportTicketDto,
   ChangeTransferDto,
   DriverLedgerDto,
   ProposeChangeInput,
@@ -367,6 +370,33 @@ class ApiClient {
   }
   proposeChange(rideId: string, body: ProposeChangeInput) {
     return this.request<ChangeTransferDto>('POST', `/v1/driver/rides/${rideId}/change`, body);
+  }
+
+  validatePromo(code: string, quoteId?: string) {
+    return this.request<PromoPreviewDto>('POST', '/v1/promos/validate', quoteId ? { code, quoteId } : { code });
+  }
+
+  supportTickets() {
+    return this.request<SupportTicketDto[]>('GET', '/v1/support/tickets');
+  }
+  supportTicket(id: string) {
+    return this.request<SupportTicketDto>('GET', `/v1/support/tickets/${id}`);
+  }
+  createTicket(body: CreateTicketInput) {
+    return this.request<SupportTicketDto>('POST', '/v1/support/tickets', body);
+  }
+  replyTicket(id: string, body: string) {
+    return this.request<SupportTicketDto>('POST', `/v1/support/tickets/${id}/messages`, { body });
+  }
+  closeTicket(id: string) {
+    return this.request<SupportTicketDto>('POST', `/v1/support/tickets/${id}/close`);
+  }
+
+  exportMyData() {
+    return this.request<Record<string, unknown>>('GET', '/v1/me/export');
+  }
+  deleteAccount(confirm: string) {
+    return this.request<void>('POST', '/v1/me/delete', { confirm });
   }
 
   driverCancelRide(rideId: string, reason?: string) {

@@ -9,6 +9,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const admin = await getAdmin();
   if (!admin) redirect('/login');
 
+  const can = (roles: string[]) => admin.role === 'SUPER_ADMIN' || roles.includes(admin.role);
   const nav = [
     { href: '/dashboard', label: await t('admin.overview') },
     { href: '/dashboard/geography', label: await t('admin.geography') },
@@ -18,6 +19,11 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     { href: '/dashboard/safety', label: await t('admin.safety.title') },
     // Money is for finance staff only (the API enforces it too).
     ...(admin.role === 'SUPER_ADMIN' || admin.role === 'FINANCE' ? [{ href: '/dashboard/finance', label: await t('admin.finance.nav') }] : []),
+    // Phase 9: each link only for the roles the API lets in.
+    ...(can(['OPS_MANAGER', 'SUPPORT_AGENT']) ? [{ href: '/dashboard/support', label: await t('admin.support.title') }] : []),
+    ...(can(['OPS_MANAGER', 'FINANCE']) ? [{ href: '/dashboard/promos', label: await t('admin.promos.title') }] : []),
+    ...(can(['ANALYST', 'OPS_MANAGER', 'FINANCE']) ? [{ href: '/dashboard/reports', label: await t('admin.reports.title') }] : []),
+    ...(can([]) ? [{ href: '/dashboard/audit', label: await t('admin.audit.title') }] : []),
   ];
 
   return (

@@ -298,6 +298,7 @@ export const pt: typeof en = {
     debtLimit: 'Limite: {amount}',
     kind: {
       COMMISSION: 'Comissão',
+      PROMO_DISCOUNT: 'Promoção (paga pela VRUMBORA)',
       TAX_ON_COMMISSION: 'Imposto sobre a comissão',
       CREDITS_REDEEMED: 'Créditos usados numa viagem',
       CREDITS_REDEEMED_COMPENSATION: 'Créditos pagos pelo passageiro',
