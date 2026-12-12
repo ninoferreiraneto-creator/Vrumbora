@@ -44,7 +44,7 @@ export const ledgerAccounts = pgTable(
         OR (${t.ownerType} = 'DRIVER' AND ${t.driverProfileId} IS NOT NULL AND ${t.userId} IS NULL AND ${t.platformCode} IS NULL)
         OR (${t.ownerType} = 'PLATFORM' AND ${t.platformCode} IS NOT NULL AND ${t.userId} IS NULL AND ${t.driverProfileId} IS NULL)`,
     ),
-    check('ledger_accounts_platform_code_chk', sql`${t.platformCode} IS NULL OR ${t.platformCode} IN ('COMMISSION_REVENUE','TAX_PAYABLE','CASH_CLEARING','ADJUSTMENTS')`),
+    check('ledger_accounts_platform_code_chk', sql`${t.platformCode} IS NULL OR ${t.platformCode} IN ('COMMISSION_REVENUE','TAX_PAYABLE','CASH_CLEARING','ADJUSTMENTS','PROMOTIONS')`),
     check('ledger_accounts_credits_non_negative_chk', sql`${t.ownerType} <> 'USER_CREDITS' OR ${t.balanceMinor} >= 0`),
     check('ledger_accounts_status_chk', sql`${t.status} IN ('ACTIVE','FROZEN')`),
     uniqueIndex('ledger_accounts_user_uq').on(t.userId, t.currency).where(sql`${t.ownerType} = 'USER_CREDITS'`),
@@ -100,7 +100,7 @@ export const ledgerEntries = pgTable(
     check('ledger_entries_amount_chk', sql`${t.amountMinor} <> 0`),
     check(
       'ledger_entries_kind_chk',
-      sql`${t.kind} IN ('COMMISSION','TAX_ON_COMMISSION','CREDITS_REDEEMED','CREDITS_REDEEMED_COMPENSATION','CHANGE_RECEIVED','CHANGE_ISSUED','DRIVER_PAYMENT','DRIVER_PAYOUT','ADJUSTMENT','REVERSAL')`,
+      sql`${t.kind} IN ('COMMISSION','TAX_ON_COMMISSION','CREDITS_REDEEMED','CREDITS_REDEEMED_COMPENSATION','CHANGE_RECEIVED','CHANGE_ISSUED','DRIVER_PAYMENT','DRIVER_PAYOUT','ADJUSTMENT','REVERSAL','PROMO_DISCOUNT')`,
     ),
     index('ledger_entries_account_idx').on(t.accountId, t.createdAt),
     index('ledger_entries_journal_idx').on(t.journalId),

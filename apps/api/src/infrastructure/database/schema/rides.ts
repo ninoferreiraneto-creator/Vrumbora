@@ -79,6 +79,8 @@ export const rides = pgTable(
     /** Set at completion: credits taken from the wallet and the cash still to be paid. */
     creditsAppliedMinor: minor('credits_applied_minor'),
     cashPayableMinor: minor('cash_payable_minor'),
+    /** Phase 9: promotion discount, set at completion (platform-funded). */
+    promoDiscountMinor: minor('promo_discount_minor'),
     assignedVia: text('assigned_via'),
     requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
     assignedAt: timestamp('assigned_at', { withTimezone: true }),
@@ -132,7 +134,8 @@ export const rides = pgTable(
       'rides_settlement_chk',
       sql`(${t.creditsAppliedMinor} IS NULL) = (${t.cashPayableMinor} IS NULL)
         AND (${t.cashPayableMinor} IS NULL OR (${t.creditsAppliedMinor} >= 0 AND ${t.cashPayableMinor} >= 0
-          AND ${t.creditsAppliedMinor} + ${t.cashPayableMinor} = ${t.agreedFareMinor}))`,
+          AND coalesce(${t.promoDiscountMinor}, 0) >= 0
+          AND ${t.creditsAppliedMinor} + ${t.cashPayableMinor} + coalesce(${t.promoDiscountMinor}, 0) = ${t.agreedFareMinor}))`,
     ),
     check('rides_start_pin_chk', sql`${t.startPin} IS NULL OR ${t.startPin} ~ '^[0-9]{4}$'`),
     uniqueIndex('rides_one_active_per_passenger')

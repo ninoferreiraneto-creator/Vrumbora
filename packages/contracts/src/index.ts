@@ -11,3 +11,4 @@ export * from './rides.js';
 export * from './favorites.js';
 export * from './safety.js';
 export * from './wallet.js';
+export * from './operations.js';

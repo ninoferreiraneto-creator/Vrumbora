@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import type { RideDto } from '@vrumbora/contracts';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -164,6 +165,9 @@ export function FinishedRide({ ride, onDone }: { ride: RideDto; onDone: () => vo
             <Big>
               {driverView ? t('driver.collect', { fare: money(cash) }) : t('passenger.payAmount', { fare: money(cash) })}
             </Big>
+            {ride.promo?.status === 'APPLIED' && ride.promo.discountMinor ? (
+              <Body muted>{t('promo.discount', { amount: money(ride.promo.discountMinor) })}</Body>
+            ) : null}
             {ride.creditsAppliedMinor ? <Body muted>{t('wallet.creditsUsed', { amount: money(ride.creditsAppliedMinor) })}</Body> : null}
           </Card>
           {driverView ? <DriverChangeCard ride={ride} /> : change ? <ChangeConfirmCard change={change} onResolved={setChange} /> : null}
@@ -183,6 +187,11 @@ export function FinishedRide({ ride, onDone }: { ride: RideDto; onDone: () => vo
           ) : null}
           <RatingCard ride={ride} />
           <ReportIncident rideId={ride.id} />
+          <Button
+            variant="secondary"
+            title={t('support.aboutTrip')}
+            onPress={() => router.push({ pathname: driverView ? '/driver/help' : '/passenger/help', params: { rideId: ride.id } })}
+          />
         </>
       ) : ride.status === 'NO_DRIVERS_FOUND' ? (
         <>

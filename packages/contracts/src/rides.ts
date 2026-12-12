@@ -26,6 +26,13 @@ export const CreateRideSchema = z.object({
   paymentMethod: z.enum(['CASH']).default('CASH'),
   /** Pay part of the fare with wallet credits (where the country enabled credits). */
   applyCredits: z.boolean().default(false),
+  /** Optional promotion code (Phase 9). */
+  promoCode: z
+    .string()
+    .trim()
+    .transform((s) => s.toUpperCase())
+    .pipe(z.string().regex(/^[A-Z0-9]{3,20}$/))
+    .optional(),
 });
 export type CreateRideInput = z.infer<typeof CreateRideSchema>;
 
@@ -102,6 +109,8 @@ export interface RideDto {
   /** Set when the ride completes: credits used and the cash the driver collects. */
   creditsAppliedMinor: number | null;
   cashPayableMinor: number | null;
+  /** Promotion on this ride: the code while active, the discount once completed. */
+  promo: { code: string; discountMinor: number | null; status: 'RESERVED' | 'APPLIED' | 'RELEASED' } | null;
   /** "Change as credits" for this ride, if the driver proposed it. */
   change: ChangeTransferDto | null;
 }

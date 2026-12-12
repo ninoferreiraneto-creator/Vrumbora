@@ -264,6 +264,7 @@ export class AdminFinanceService {
         owing: sql<string>`coalesce(sum(${ledgerAccounts.balanceMinor}) FILTER (WHERE ${ledgerAccounts.ownerType} = 'DRIVER' AND ${ledgerAccounts.balanceMinor} < 0), 0)`,
         revenue: sql<string>`coalesce(sum(${ledgerAccounts.balanceMinor}) FILTER (WHERE ${ledgerAccounts.platformCode} = 'COMMISSION_REVENUE'), 0)`,
         tax: sql<string>`coalesce(sum(${ledgerAccounts.balanceMinor}) FILTER (WHERE ${ledgerAccounts.platformCode} = 'TAX_PAYABLE'), 0)`,
+        promos: sql<string>`coalesce(sum(${ledgerAccounts.balanceMinor}) FILTER (WHERE ${ledgerAccounts.platformCode} = 'PROMOTIONS'), 0)`,
       })
       .from(ledgerAccounts)
       .innerJoin(currencies, eq(currencies.code, ledgerAccounts.currency))
@@ -302,6 +303,8 @@ export class AdminFinanceService {
       driversOwingMinor: Number(t.owing),
       commissionRevenueMinor: Number(t.revenue),
       taxPayableMinor: Number(t.tax),
+      // The promotions account goes negative as the company pays for discounts.
+      promotionsCostMinor: -Number(t.promos),
     }));
     return {
       generatedAt: new Date().toISOString(),

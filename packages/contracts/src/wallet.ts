@@ -32,6 +32,7 @@ export const LedgerEntryKind = {
   DRIVER_PAYOUT: 'DRIVER_PAYOUT',
   ADJUSTMENT: 'ADJUSTMENT',
   REVERSAL: 'REVERSAL',
+  PROMO_DISCOUNT: 'PROMO_DISCOUNT',
 } as const;
 export type LedgerEntryKind = (typeof LedgerEntryKind)[keyof typeof LedgerEntryKind];
 
@@ -198,6 +199,7 @@ export interface ReconciliationCurrency {
   driversOwingMinor: number;
   commissionRevenueMinor: number;
   taxPayableMinor: number;
+  promotionsCostMinor: number;
 }
 
 export interface ReconciliationReport {

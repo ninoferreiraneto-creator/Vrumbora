@@ -26,6 +26,7 @@ describe('ledger settlement', () => {
       cashPayableMinor: 2_000_00,
       commissionMinor: 300_00,
       taxMinor: 0,
+      promoDiscountMinor: 0,
     });
   });
 
@@ -40,6 +41,17 @@ describe('ledger settlement', () => {
     expect(computeSettlement(1_000_00, 5_000_00, country(), true)).toMatchObject({ creditsAppliedMinor: 1_000_00, cashPayableMinor: 0 });
     expect(computeSettlement(1_000_00, 250_00, country({ creditsEnabled: false }), true).creditsAppliedMinor).toBe(0);
     expect(computeSettlement(1_000_00, 250_00, country(), false).creditsAppliedMinor).toBe(0);
+  });
+
+  it('takes the promotion off first, then credits, and still charges commission on the full fare', () => {
+    expect(computeSettlement(1_000_00, 900_00, country(), true, 200_00)).toEqual({
+      creditsAppliedMinor: 800_00,
+      cashPayableMinor: 0,
+      commissionMinor: 150_00,
+      taxMinor: 0,
+      promoDiscountMinor: 200_00,
+    });
+    expect(computeSettlement(1_000_00, 0, country(), false, 5_000_00).promoDiscountMinor).toBe(1_000_00);
   });
 
   it('blocks a driver only below a configured limit', () => {

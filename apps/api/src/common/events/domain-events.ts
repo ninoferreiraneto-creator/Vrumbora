@@ -49,6 +49,8 @@ export interface DomainEvents {
   'wallet.change.proposed': { passengerUserId: string; change: ChangeTransferDto; amountText: string };
   /** Change was confirmed, disputed or decided by an operator. */
   'wallet.change.resolved': { userIds: string[]; driverUserId: string | null; change: ChangeTransferDto };
+  /** The support team answered a help request. */
+  'support.replied': { userId: string; ticketId: string; subject: string };
   /** Ops acknowledged an SOS. */
   'safety.sos.acknowledged': { userId: string; incidentId: string };
   /** Passenger and driver (when assigned) must refresh the ride. */

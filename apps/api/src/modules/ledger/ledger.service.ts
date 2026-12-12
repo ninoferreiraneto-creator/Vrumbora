@@ -6,7 +6,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import { DB, type Database, type DbOrTx } from '../../infrastructure/database/database.module.js';
 import { cities, countries, ledgerAccounts, ledgerEntries, ledgerJournals } from '../../infrastructure/database/schema/index.js';
 
-export type PlatformAccount = 'COMMISSION_REVENUE' | 'TAX_PAYABLE' | 'CASH_CLEARING' | 'ADJUSTMENTS';
+export type PlatformAccount = 'COMMISSION_REVENUE' | 'TAX_PAYABLE' | 'CASH_CLEARING' | 'ADJUSTMENTS' | 'PROMOTIONS';
 export type AccountOwner =
   | { type: 'USER_CREDITS'; userId: string }
   | { type: 'DRIVER'; driverProfileId: string }
@@ -56,6 +56,8 @@ export interface RideSettlementInput {
   fareMinor: number;
   applyCredits: boolean;
   country: CountryWallet;
+  /** Platform-funded promotion discount already worked out by the promotions module. */
+  promoDiscountMinor?: number;
 }
 
 export interface RideSettlement {
@@ -63,6 +65,7 @@ export interface RideSettlement {
   cashPayableMinor: number;
   commissionMinor: number;
   taxMinor: number;
+  promoDiscountMinor: number;
 }
 
 /** Basis points, rounded half up, in integer arithmetic. */
@@ -75,14 +78,22 @@ export function bps(amountMinor: number, rateBps: number): number {
  * the agreed fare. When the country's tax rule applies to the commission, the tax is taken
  * out of it (the commission is tax-inclusive), so the driver's cost is the same either way.
  */
-export function computeSettlement(fareMinor: number, creditsAvailableMinor: number, country: CountryWallet, applyCredits: boolean): RideSettlement {
-  const creditsAppliedMinor = applyCredits && country.creditsEnabled ? Math.max(0, Math.min(creditsAvailableMinor, fareMinor)) : 0;
+export function computeSettlement(
+  fareMinor: number,
+  creditsAvailableMinor: number,
+  country: CountryWallet,
+  applyCredits: boolean,
+  promoDiscountMinor = 0,
+): RideSettlement {
+  // The promotion comes off first; credits can then cover part or all of the rest.
+  const promo = Math.max(0, Math.min(promoDiscountMinor, fareMinor));
+  const creditsAppliedMinor = applyCredits && country.creditsEnabled ? Math.max(0, Math.min(creditsAvailableMinor, fareMinor - promo)) : 0;
   const commissionMinor = bps(fareMinor, country.commissionBps);
   const taxMinor =
     country.vatAppliesTo === 'commission' && country.vatBps > 0
       ? Number((BigInt(commissionMinor) * BigInt(country.vatBps) + BigInt(10000 + country.vatBps) / 2n) / BigInt(10000 + country.vatBps))
       : 0;
-  return { creditsAppliedMinor, cashPayableMinor: fareMinor - creditsAppliedMinor, commissionMinor, taxMinor };
+  return { creditsAppliedMinor, cashPayableMinor: fareMinor - promo - creditsAppliedMinor, commissionMinor, taxMinor, promoDiscountMinor: promo };
 }
 
 /**
@@ -186,7 +197,7 @@ export class LedgerService {
       const acc = await this.account(tx, { type: 'USER_CREDITS', userId: input.passengerUserId }, input.currency, true);
       available = acc.balanceMinor;
     }
-    const s = computeSettlement(input.fareMinor, available, input.country, input.applyCredits);
+    const s = computeSettlement(input.fareMinor, available, input.country, input.applyCredits, input.promoDiscountMinor ?? 0);
     const driver: AccountOwner = { type: 'DRIVER', driverProfileId: input.driverProfileId };
     await this.post(tx, {
       type: 'RIDE_SETTLEMENT',
@@ -200,6 +211,9 @@ export class LedgerService {
         { owner: { type: 'PLATFORM', code: 'TAX_PAYABLE' }, amountMinor: s.taxMinor, kind: 'TAX_ON_COMMISSION' },
         { owner: { type: 'USER_CREDITS', userId: input.passengerUserId }, amountMinor: -s.creditsAppliedMinor, kind: 'CREDITS_REDEEMED' },
         { owner: driver, amountMinor: s.creditsAppliedMinor, kind: 'CREDITS_REDEEMED_COMPENSATION' },
+        // The passenger paid less cash; the company pays the driver the promotion.
+        { owner: driver, amountMinor: s.promoDiscountMinor, kind: 'PROMO_DISCOUNT' },
+        { owner: { type: 'PLATFORM', code: 'PROMOTIONS' }, amountMinor: -s.promoDiscountMinor, kind: 'PROMO_DISCOUNT' },
       ],
     });
     return s;
