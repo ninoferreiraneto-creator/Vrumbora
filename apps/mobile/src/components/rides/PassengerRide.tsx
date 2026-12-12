@@ -14,6 +14,9 @@ import { RatingCard } from '../safety/RatingCard';
 import { ReportIncident } from '../safety/ReportIncident';
 import { ShareTrip } from '../safety/ShareTrip';
 import { SosPanel } from '../safety/SosPanel';
+import { ChangeConfirmCard } from '../wallet/ChangeConfirmCard';
+import { DriverChangeCard } from '../wallet/DriverChangeCard';
+import { UseCreditsToggle } from '../wallet/UseCreditsToggle';
 
 /** The passenger's live ride: searching → driver coming → arrived → on the way. */
 export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (r: RideDto) => void }) {
@@ -106,6 +109,7 @@ export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (
             </Card>
           ) : null}
           {ride.startPin ? <PinCard pin={ride.startPin} /> : null}
+          <UseCreditsToggle ride={ride} onChanged={onChanged} />
           <ShareTrip rideId={ride.id} />
           <SosPanel rideId={ride.id} />
         </>
@@ -147,6 +151,10 @@ export function FinishedRide({ ride, onDone }: { ride: RideDto; onDone: () => vo
   };
   const money = (m: number) => formatFare(m, ride.currency, ride.currencyMinorUnit, i18n.language);
   const driverView = ride.viewer === 'DRIVER';
+  const [change, setChange] = useState(ride.change);
+  useEffect(() => rideEvents.subscribe('wallet.change.updated', (c) => (c.rideId === ride.id ? setChange(c) : undefined)), [ride.id]);
+  // With credits applied the cash part is smaller than the agreed fare.
+  const cash = ride.cashPayableMinor ?? ride.agreedFareMinor ?? ride.offerMinor;
   return (
     <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 32 }}>
       {ride.status === 'COMPLETED' ? (
@@ -154,11 +162,11 @@ export function FinishedRide({ ride, onDone }: { ride: RideDto; onDone: () => vo
           <Title>{driverView ? t('driver.tripDone') : t('passenger.completed')}</Title>
           <Card highlight={driverView ? colors.driver : colors.brand}>
             <Big>
-              {driverView
-                ? t('driver.collect', { fare: money(ride.agreedFareMinor ?? ride.offerMinor) })
-                : t('passenger.payAmount', { fare: money(ride.agreedFareMinor ?? ride.offerMinor) })}
+              {driverView ? t('driver.collect', { fare: money(cash) }) : t('passenger.payAmount', { fare: money(cash) })}
             </Big>
+            {ride.creditsAppliedMinor ? <Body muted>{t('wallet.creditsUsed', { amount: money(ride.creditsAppliedMinor) })}</Body> : null}
           </Card>
+          {driverView ? <DriverChangeCard ride={ride} /> : change ? <ChangeConfirmCard change={change} onResolved={setChange} /> : null}
           {!driverView && ride.driver ? (
             <Card>
               <Body>{saved ? t('trust.saved', { name: ride.driver.firstName ?? '' }) : t('trust.saveHint')}</Body>

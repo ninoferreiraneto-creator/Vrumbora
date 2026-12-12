@@ -20,3 +20,17 @@ export function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng
     Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
   return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
+
+/**
+ * What a person typed ("5000", "5 000,50", "5000.5") → integer minor units, without floats.
+ * Returns null when it is not a positive amount with at most `minorUnit` decimals.
+ */
+export function parseAmount(text: string, minorUnit: number): number | null {
+  const clean = text.replace(/[\s\u00a0]/g, '');
+  const m = /^(\d+)(?:[.,](\d*))?$/.exec(clean);
+  if (!m) return null;
+  const frac = m[2] ?? '';
+  if (frac.length > minorUnit) return null;
+  const n = Number(m[1] + frac.padEnd(minorUnit, '0'));
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}

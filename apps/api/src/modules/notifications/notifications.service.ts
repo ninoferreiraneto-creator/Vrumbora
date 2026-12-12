@@ -73,6 +73,29 @@ export class NotificationsService implements OnModuleInit {
       if (status !== 'APPROVED') return;
       return this.notify({ userIds: [userId], type: 'DRIVER_APPROVED', titleKey: 'notify.driverApprovedTitle', bodyKey: 'notify.driverApprovedBody' });
     });
+    this.events.subscribe('wallet.change.proposed', ({ passengerUserId, change, amountText }) =>
+      this.notify({
+        userIds: [passengerUserId],
+        type: 'CHANGE_PROPOSED',
+        titleKey: 'notify.changeProposedTitle',
+        bodyKey: 'notify.changeProposedBody',
+        params: { amount: amountText, name: change.driverFirstName ?? '' },
+        entityType: 'CHANGE_TRANSFER',
+        entityId: change.id,
+        urgent: true,
+      }),
+    );
+    this.events.subscribe('wallet.change.resolved', ({ driverUserId, change }) => {
+      if (!driverUserId || (change.status !== 'CONFIRMED' && change.status !== 'DISPUTED' && change.status !== 'REJECTED')) return;
+      return this.notify({
+        userIds: [driverUserId],
+        type: `CHANGE_${change.status}`,
+        titleKey: `notify.change${change.status[0]}${change.status.slice(1).toLowerCase()}Title`,
+        bodyKey: `notify.change${change.status[0]}${change.status.slice(1).toLowerCase()}Body`,
+        entityType: 'RIDE',
+        entityId: change.rideId,
+      });
+    });
     // Ride progress: push only (the ride screen already shows it), for the passenger.
     this.events.subscribe('ride.status_changed', async ({ rideId, status }) => {
       const keys: Record<string, [string, string] | undefined> = {

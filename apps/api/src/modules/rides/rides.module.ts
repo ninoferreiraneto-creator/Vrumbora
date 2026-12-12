@@ -3,6 +3,7 @@ import { AdminModule } from '../admin/index.js';
 import { GeoConfigModule } from '../config/index.js';
 import { DriversModule } from '../drivers/index.js';
 import { FavoritesModule } from '../favorites/index.js';
+import { LedgerModule } from '../ledger/index.js';
 import { LocationModule } from '../location/index.js';
 import { PricingModule } from '../pricing/index.js';
 import { AdminRidesController } from './admin-rides.controller.js';
@@ -17,7 +18,7 @@ import { RidesRepository } from './rides.repository.js';
 import { RidesService } from './rides.service.js';
 
 @Module({
-  imports: [GeoConfigModule, AdminModule, DriversModule, FavoritesModule, LocationModule, PricingModule],
+  imports: [GeoConfigModule, AdminModule, DriversModule, FavoritesModule, LedgerModule, LocationModule, PricingModule],
   controllers: [RidesController, DriverRidesController, AdminRidesController],
   providers: [RidesFacade, RidesRepository, RidesService, DispatchService, DriverOpsService, NegotiationService, AdminRidesService, RatingsService],
   exports: [RidesFacade, DispatchService],

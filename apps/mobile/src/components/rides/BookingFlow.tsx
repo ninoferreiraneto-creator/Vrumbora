@@ -106,7 +106,7 @@ export function BookingFlow({ onRequested }: { onRequested: (ride: RideDto) => v
     setBusy(true);
     setError(null);
     try {
-      onRequested(await api.requestRide({ quoteId: current.quoteId, offerMinor: offer, paymentMethod: 'CASH' }));
+      onRequested(await api.requestRide({ quoteId: current.quoteId, offerMinor: offer, paymentMethod: 'CASH', applyCredits: false }));
     } catch (e) {
       // Quotes live 5 minutes: get fresh prices and let the passenger confirm again.
       if (e instanceof ApiError && e.code === 'QUOTE_EXPIRED') await fetchQuote(destination, selected);

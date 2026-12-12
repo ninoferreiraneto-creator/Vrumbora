@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ChangeTransferDto } from './wallet.js';
 import { LatLngSchema } from './pricing.js';
 
 export const RideStatus = {
@@ -23,6 +24,8 @@ export const CreateRideSchema = z.object({
   /** Passenger's price, between the quote's floor and maximum. */
   offerMinor: z.number().int().positive(),
   paymentMethod: z.enum(['CASH']).default('CASH'),
+  /** Pay part of the fare with wallet credits (where the country enabled credits). */
+  applyCredits: z.boolean().default(false),
 });
 export type CreateRideInput = z.infer<typeof CreateRideSchema>;
 
@@ -94,6 +97,13 @@ export interface RideDto {
   pinRequired: boolean;
   /** The viewer's own rating of this ride, once given (stars). */
   myRating: number | null;
+  /** Phase 7: the passenger asked to pay part of the fare with wallet credits. */
+  applyCredits: boolean;
+  /** Set when the ride completes: credits used and the cash the driver collects. */
+  creditsAppliedMinor: number | null;
+  cashPayableMinor: number | null;
+  /** "Change as credits" for this ride, if the driver proposed it. */
+  change: ChangeTransferDto | null;
 }
 
 export interface ActiveRideResponse {

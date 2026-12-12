@@ -16,6 +16,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     { href: '/dashboard/pricing', label: await t('admin.pricing') },
     { href: '/dashboard/rides', label: await t('admin.rides') },
     { href: '/dashboard/safety', label: await t('admin.safety.title') },
+    // Money is for finance staff only (the API enforces it too).
+    ...(admin.role === 'SUPER_ADMIN' || admin.role === 'FINANCE' ? [{ href: '/dashboard/finance', label: await t('admin.finance.nav') }] : []),
   ];
 
   return (

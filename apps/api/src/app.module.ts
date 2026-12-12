@@ -20,6 +20,7 @@ import { RidesModule } from './modules/rides/index.js';
 import { FavoritesModule } from './modules/favorites/index.js';
 import { NotificationsModule } from './modules/notifications/index.js';
 import { SafetyModule } from './modules/safety/index.js';
+import { WalletModule } from './modules/wallet/index.js';
 
 @Module({})
 export class AppModule {
@@ -46,6 +47,7 @@ export class AppModule {
         RidesModule,
         NotificationsModule,
         SafetyModule,
+        WalletModule,
         AuthModule,
         AdminModule,
         RealtimeModule,

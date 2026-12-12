@@ -1,4 +1,9 @@
 import type {
+  ChangeTransferDto,
+  DriverLedgerDto,
+  ProposeChangeInput,
+  WalletDto,
+  WalletTransactionsResponse,
   CreateTripShareInput,
   MyIncidentDto,
   NotificationListResponse,
@@ -341,6 +346,29 @@ class ApiClient {
   unregisterDevice(token: string) {
     return this.request<void>('POST', '/v1/notifications/devices/remove', { token });
   }
+  // ---- Wallet, credits and change (Phase 7) ----
+  wallet() {
+    return this.request<WalletDto>('GET', '/v1/wallet');
+  }
+  walletTransactions(cursor?: string) {
+    return this.request<WalletTransactionsResponse>('GET', `/v1/wallet/transactions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`);
+  }
+  confirmChange(id: string) {
+    return this.request<ChangeTransferDto>('POST', `/v1/wallet/changes/${id}/confirm`);
+  }
+  disputeChange(id: string, reason?: string) {
+    return this.request<ChangeTransferDto>('POST', `/v1/wallet/changes/${id}/dispute`, reason ? { reason } : {});
+  }
+  setRidePayment(rideId: string, applyCredits: boolean) {
+    return this.request<RideDto>('POST', `/v1/rides/${rideId}/payment`, { applyCredits });
+  }
+  driverLedger() {
+    return this.request<DriverLedgerDto>('GET', '/v1/driver/ledger');
+  }
+  proposeChange(rideId: string, body: ProposeChangeInput) {
+    return this.request<ChangeTransferDto>('POST', `/v1/driver/rides/${rideId}/change`, body);
+  }
+
   driverCancelRide(rideId: string, reason?: string) {
     return this.request<void>('POST', `/v1/driver/rides/${rideId}/cancel`, reason ? { reason } : {});
   }
