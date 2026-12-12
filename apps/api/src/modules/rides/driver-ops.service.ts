@@ -13,6 +13,7 @@ import { DB, type Database } from '../../infrastructure/database/database.module
 import { rides } from '../../infrastructure/database/schema/index.js';
 import { ConfigFacade } from '../config/index.js';
 import { DriversFacade } from '../drivers/index.js';
+import { LedgerFacade } from '../ledger/index.js';
 import { DriverLocationStore, type DriverLiveState } from '../location/index.js';
 import { RidesRepository } from './rides.repository.js';
 import { RidesService } from './rides.service.js';
@@ -40,6 +41,7 @@ export class DriverOpsService implements OnModuleInit {
     private readonly repo: RidesRepository,
     private readonly ridesService: RidesService,
     private readonly events: DomainEventBus,
+    private readonly ledger: LedgerFacade,
   ) {}
 
   onModuleInit(): void {
@@ -78,6 +80,10 @@ export class DriverOpsService implements OnModuleInit {
     if (profile.categoryIds.length === 0) throw new AppError(ErrorCode.VEHICLE_NOT_ELIGIBLE);
     const served = await this.config.bootstrap(input.location.lat, input.location.lng);
     if (served.city?.id !== profile.cityId) throw new AppError(ErrorCode.LOCATION_NOT_SERVED);
+    // Commission owed on cash rides above the country's limit: settle with the company first.
+    if (!activeRideId && (await this.ledger.driverOverDebtLimit(driverProfileId, profile.cityId))) {
+      throw new AppError(ErrorCode.DRIVER_DEBT_LIMIT);
+    }
 
     const state: DriverLiveState = {
       driverProfileId,

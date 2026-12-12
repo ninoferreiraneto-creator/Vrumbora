@@ -88,3 +88,18 @@ tr.row-alert td { background: #fef2f2; }
 .incident-actions label { display: grid; gap: 0.35rem; font-weight: 600; font-size: 0.9rem; }
 .trip-page { max-width: 40rem; margin: 0 auto; padding: 1.25rem; display: grid; gap: 0.75rem; }
 .trip-map { width: 100%; height: 320px; border: 1px solid var(--border); border-radius: 12px; }
+
+/* Finance (Phase 7) */
+.panel { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+.panel h2 { font-size: 1.05rem; margin-top: 0; }
+.stack-form { display: flex; flex-direction: column; gap: 0.5rem; max-width: 26rem; margin: 0.5rem 0; }
+.stack-form label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; }
+.stack-form label:has(> input[type='checkbox']), .stack-form label:has(> input[type='radio']) { flex-direction: row; align-items: center; gap: 0.4rem; }
+details > summary { cursor: pointer; color: var(--brand); font-size: 0.85rem; }
+.badge.chg-proposed { color: #92400e; border-color: #fde68a; background: #fffbeb; }
+.badge.chg-confirmed { color: var(--ok); border-color: #a7f3d0; background: #ecfdf5; }
+.badge.chg-disputed, .badge.chg-expired { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
+.badge.chg-rejected { color: var(--muted); }
+.inline-form label { display: flex; flex-direction: row; align-items: center; gap: 0.4rem; width: auto; margin: 0; }
+.inline-form input[type='checkbox'] { min-width: 0; width: auto; }
+.inline-form button { width: auto; }

@@ -71,6 +71,13 @@
       "when": 1797028829965,
       "tag": "0009_safety",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797034505813,
+      "tag": "0010_wallet",
+      "breakpoints": true
     }
   ]
 }

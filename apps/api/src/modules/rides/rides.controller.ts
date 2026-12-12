@@ -7,6 +7,8 @@ import {
   LocationBatchSchema,
   OfferAmountSchema,
   RateRideSchema,
+  RidePaymentSchema,
+  type RidePaymentInput,
   StartRideSchema,
   type RateRideInput,
   type RatingDto,
@@ -81,6 +83,18 @@ export class RidesController {
   @RequireMode(AppMode.PASSENGER)
   saveFavorite(@CurrentUser() user: UserPrincipal, @Param('id', UuidParam) id: string): Promise<FavoriteDriverDto> {
     return this.rides.saveFavorite(user.userId, id);
+  }
+
+  /** Turn "pay part with my credits" on or off until the trip is completed. */
+  @Post(':id/payment')
+  @HttpCode(200)
+  @RequireMode(AppMode.PASSENGER)
+  setPayment(
+    @CurrentUser() user: UserPrincipal,
+    @Param('id', UuidParam) id: string,
+    @Body(new ZodPipe(RidePaymentSchema)) dto: RidePaymentInput,
+  ): Promise<RideDto> {
+    return this.rides.setPayment(user.userId, id, dto.applyCredits);
   }
 
   /** Rate the driver of a completed ride (once, within 7 days). */

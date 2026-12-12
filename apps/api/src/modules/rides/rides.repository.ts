@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   ACTIVE_RIDE_STATUSES,
+  type ChangeTransferDto,
   type OfferStatus,
   type PaymentMethod,
   type RideDto,
@@ -11,6 +12,7 @@ import { and, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { DB, type Database, type DbOrTx } from '../../infrastructure/database/database.module.js';
 import {
+  changeTransfers,
   cityPricingRules,
   currencies,
   driverProfiles,
@@ -23,6 +25,7 @@ import {
   vehicleCategories,
   vehicles,
 } from '../../infrastructure/database/schema/index.js';
+import { toChangeTransferDto } from '../ledger/index.js';
 import type { DriverLiveState } from '../location/index.js';
 import type { RideActor } from './ride-state.js';
 
@@ -121,6 +124,12 @@ export class RidesRepository {
   }
 
   /** Stars the viewer gave on a ride (null = not rated yet). */
+  /** "Change as credits" for a ride, if the driver proposed it (read-only; wallet owns it). */
+  async changeFor(rideId: string, minorUnit: number, driverFirstName: string | null): Promise<ChangeTransferDto | null> {
+    const [row] = await this.db.select().from(changeTransfers).where(eq(changeTransfers.rideId, rideId)).limit(1);
+    return row ? toChangeTransferDto(row, minorUnit, driverFirstName) : null;
+  }
+
   async ratingStars(rideId: string, raterRole: 'PASSENGER' | 'DRIVER'): Promise<number | null> {
     const [r] = await this.db
       .select({ stars: ratings.stars })
@@ -288,6 +297,7 @@ export function toRideDto(
   viewer: 'PASSENGER' | 'DRIVER',
   driverState: DriverLiveState | null,
   myRating: number | null = null,
+  change: ChangeTransferDto | null = null,
 ): RideDto {
   const r = v.ride;
   const status = r.status as RideStatus;
@@ -346,6 +356,10 @@ export function toRideDto(
     startPin: viewer === 'PASSENGER' && PIN_VISIBLE.includes(status) ? r.startPin : null,
     pinRequired: PIN_VISIBLE.includes(status) && r.startPin !== null,
     myRating,
+    applyCredits: r.applyCredits,
+    creditsAppliedMinor: r.creditsAppliedMinor,
+    cashPayableMinor: r.cashPayableMinor,
+    change,
   };
 }
 

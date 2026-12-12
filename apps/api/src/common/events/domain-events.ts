@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter } from 'node:events';
-import type { NotificationDto } from '@vrumbora/contracts';
+import type { ChangeTransferDto, NotificationDto } from '@vrumbora/contracts';
 import type { AppMode, DriverStatus, OfferStatus, RideOfferDto, RideRequestDto, RideStatus } from '@vrumbora/contracts';
 
 /**
@@ -45,6 +45,10 @@ export interface DomainEvents {
   'ride.pin_locked': { rideId: string; passengerUserId: string; driverProfileId: string };
   /** Something for a user's inbox was created (the gateway forwards it as notification.new). */
   'notification.created': { userId: string; notification: NotificationDto };
+  /** A driver sent change as credits: the passenger must confirm. */
+  'wallet.change.proposed': { passengerUserId: string; change: ChangeTransferDto; amountText: string };
+  /** Change was confirmed, disputed or decided by an operator. */
+  'wallet.change.resolved': { userIds: string[]; driverUserId: string | null; change: ChangeTransferDto };
   /** Ops acknowledged an SOS. */
   'safety.sos.acknowledged': { userId: string; incidentId: string };
   /** Passenger and driver (when assigned) must refresh the ride. */

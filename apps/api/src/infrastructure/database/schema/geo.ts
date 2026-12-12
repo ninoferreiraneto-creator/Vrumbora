@@ -4,6 +4,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   char,
   check,
@@ -48,6 +49,10 @@ export const countries = pgTable(
     taxRules: jsonb('tax_rules').$type<TaxRules>().notNull().default({}),
     creditsEnabled: boolean('credits_enabled').notNull().default(false),
     creditsExpiryDays: integer('credits_expiry_days'),
+    /** Phase 7: the largest change a driver may send as credits in one ride (null = no cap set → feature unavailable). */
+    maxChangeCreditMinor: bigint('max_change_credit_minor', { mode: 'number' }),
+    /** Phase 7: a driver owing more than this (commission on cash rides) cannot go online. Null = no limit. */
+    driverDebtLimitMinor: bigint('driver_debt_limit_minor', { mode: 'number' }),
     audioRecordingAllowed: boolean('audio_recording_allowed').notNull().default(false),
     otpProviderKey: text('otp_provider_key'),
     createdAt: createdAt(),
@@ -59,6 +64,8 @@ export const countries = pgTable(
       'countries_commission_chk',
       sql`${t.platformCommissionBps} BETWEEN 0 AND 10000`,
     ),
+    check('countries_max_change_chk', sql`${t.maxChangeCreditMinor} IS NULL OR ${t.maxChangeCreditMinor} > 0`),
+    check('countries_debt_limit_chk', sql`${t.driverDebtLimitMinor} IS NULL OR ${t.driverDebtLimitMinor} >= 0`),
     check('countries_distance_unit_chk', sql`${t.distanceUnit} IN ('km','mi')`),
   ],
 );
