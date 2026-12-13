@@ -248,3 +248,13 @@ export interface AdminAuditResponse {
   items: AdminAuditItem[];
   nextCursor: string | null;
 }
+
+/* ======================= Demo environments ======================= */
+
+/** A sign-in code shown to super admins in demo environments instead of an SMS. */
+export interface DemoOtpCodeDto {
+  phoneE164: string;
+  code: string;
+  sentAt: string;
+  expiresAt: string;
+}

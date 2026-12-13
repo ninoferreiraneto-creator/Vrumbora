@@ -64,6 +64,12 @@ const EnvSchema = z
     /** SOS and safety texts. Real SMS adapters are added per market, like OTP providers. */
     SMS_PROVIDER: z.enum(['console']).default('console'),
 
+    /** Demo environment: shows sign-in codes to super admins (see docs). Never in production. */
+    DEMO_MODE: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+
     DATA_ENCRYPTION_KEY_B64: z
       .string()
       .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64-encoded'),
@@ -75,6 +81,12 @@ const EnvSchema = z
         path: ['OTP_DEFAULT_PROVIDER'],
         message: 'the console OTP provider is not allowed in production',
       });
+    }
+    if (env.NODE_ENV === 'production' && (env.DEMO_MODE || env.OTP_DEFAULT_PROVIDER === 'demo-inbox')) {
+      ctx.addIssue({ code: 'custom', path: ['DEMO_MODE'], message: 'demo mode and the demo sign-in inbox are not allowed in production' });
+    }
+    if (env.DEMO_MODE && env.OTP_DEFAULT_PROVIDER !== 'demo-inbox') {
+      ctx.addIssue({ code: 'custom', path: ['OTP_DEFAULT_PROVIDER'], message: 'demo mode needs OTP_DEFAULT_PROVIDER=demo-inbox' });
     }
     if (env.NODE_ENV === 'production' && env.ROUTING_PROVIDER !== 'google') {
       ctx.addIssue({

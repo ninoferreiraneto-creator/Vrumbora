@@ -1,6 +1,7 @@
 import type { PublicTripDto } from '@vrumbora/contracts';
 import type { Metadata } from 'next';
 import { AutoRefresh } from '@/components/AutoRefresh';
+import { displayTimeZone } from '@/lib/format';
 import { API_URL, getLocale, t } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'VRUMBORA', robots: { index: false, follow: false } };
@@ -38,7 +39,7 @@ export default async function PublicTripPage({ params }: { params: Promise<{ tok
     );
   }
   const live = ACTIVE.includes(trip.status);
-  const time = (iso: string) => new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(iso));
+  const time = (iso: string) => new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: displayTimeZone() }).format(new Date(iso));
   return (
     <main className="trip-page">
       {live ? <AutoRefresh seconds={10} /> : null}

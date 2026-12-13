@@ -13,3 +13,6 @@ android/
 *.pem
 *.log
 .s3-data/
+
+# Demo access sheets (generated passwords): never commit
+*.local.md

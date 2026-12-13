@@ -41,7 +41,7 @@ export class ReportsService {
         count(*) FILTER (WHERE r.status = 'CANCELLED' AND r.cancelled_by = 'DRIVER') AS cancelled_driver,
         count(*) FILTER (WHERE r.status = 'CANCELLED' AND r.cancelled_by NOT IN ('PASSENGER','DRIVER')) AS cancelled_other,
         count(*) FILTER (WHERE r.status = 'NO_DRIVERS_FOUND') AS no_drivers,
-        avg(coalesce(r.actual_distance_m, r.distance_m)) FILTER (WHERE r.status = 'COMPLETED') AS avg_distance_m,
+        avg(coalesce(nullif(r.actual_distance_m, 0), r.distance_m)) FILTER (WHERE r.status = 'COMPLETED') AS avg_distance_m,
         avg(extract(epoch FROM r.arrived_at - r.assigned_at)) FILTER (WHERE r.arrived_at IS NOT NULL) AS avg_wait_s,
         count(*) FILTER (WHERE r.status = 'COMPLETED' AND r.assigned_via = 'FAVORITE_PRIORITY') AS via_trusted,
         count(*) FILTER (WHERE r.status = 'COMPLETED' AND r.assigned_via = 'COUNTER_OFFER') AS via_negotiation,
@@ -155,7 +155,7 @@ export class ReportsService {
         to_char(r.requested_at AT TIME ZONE ${r.tz}, 'YYYY-MM-DD HH24:MI') AS requested_local,
         c.name_i18n->>'en' AS city, vc.code AS category, r.status, r.cancelled_by, r.assigned_via,
         r.currency, r.agreed_fare_minor, r.cash_payable_minor, r.credits_applied_minor, r.promo_discount_minor,
-        round(coalesce(r.actual_distance_m, r.distance_m) / 1000.0, 2) AS distance_km,
+        round(coalesce(nullif(r.actual_distance_m, 0), r.distance_m) / 1000.0, 2) AS distance_km,
         round(coalesce(r.actual_duration_s, r.duration_s) / 60.0, 1) AS duration_min
       FROM rides r JOIN cities c ON c.id = r.city_id JOIN vehicle_categories vc ON vc.id = r.vehicle_category_id
       WHERE r.requested_at >= ${r.from}::timestamptz AND r.requested_at < ${r.until}::timestamptz AND ${this.cityCond(sql`r.city_id`, r)}

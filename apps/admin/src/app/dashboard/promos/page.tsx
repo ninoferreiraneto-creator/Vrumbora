@@ -1,5 +1,5 @@
 import type { AdminPromoDto, CountryDto } from '@vrumbora/contracts';
-import { formatDateTime, formatMoney, localized, utcDay } from '@/lib/format';
+import { formatDateTime, formatMoney, localized, localDay } from '@/lib/format';
 import { apiFetch, getLocale, t } from '@/lib/session';
 import { createPromo, setPromoActive } from './actions';
 
@@ -11,8 +11,8 @@ export default async function PromosPage({ searchParams }: { searchParams: Promi
     apiFetch<CountryDto[]>('/v1/admin/countries'),
     getLocale(),
   ]);
-  const today = utcDay();
-  const in30 = utcDay(30);
+  const today = localDay();
+  const in30 = localDay(30);
   const money = (p: AdminPromoDto, m: number | null) => (m === null ? '—' : formatMoney(m, p.currency, p.currencyMinorUnit, locale));
   const valueOf = (p: AdminPromoDto) =>
     p.kind === 'PERCENT' ? `${(p.value / 100).toLocaleString(locale)} %` : formatMoney(p.value, p.currency, p.currencyMinorUnit, locale);

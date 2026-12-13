@@ -25,6 +25,7 @@ import { PromotionsModule } from './modules/promotions/index.js';
 import { SupportModule } from './modules/support/index.js';
 import { ReportsModule } from './modules/reports/index.js';
 import { PrivacyModule } from './modules/privacy/index.js';
+import { DemoModule } from './modules/demo/index.js';
 
 @Module({})
 export class AppModule {
@@ -56,6 +57,7 @@ export class AppModule {
         SupportModule,
         ReportsModule,
         PrivacyModule,
+        DemoModule,
         AuthModule,
         AdminModule,
         RealtimeModule,

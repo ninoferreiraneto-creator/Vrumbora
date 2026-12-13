@@ -2,9 +2,24 @@ export function localized(name: Record<string, string>, locale: string): string 
   return name[locale] ?? name[locale.split('-')[0] ?? ''] ?? name.en ?? Object.values(name)[0] ?? '';
 }
 
+/**
+ * The zone staff read times in, set per deployment (e.g. DISPLAY_TIME_ZONE=Africa/Luanda).
+ * Invalid or missing values fall back to UTC, never to wherever the server happens to run.
+ */
+export function displayTimeZone(): string {
+  const tz = process.env.DISPLAY_TIME_ZONE;
+  if (!tz) return 'UTC';
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return tz;
+  } catch {
+    return 'UTC';
+  }
+}
+
 export function formatDateTime(iso: string | null, locale: string): string {
   if (!iso) return '—';
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: displayTimeZone() }).format(new Date(iso));
 }
 
 /** Money for display only: integer minor units → "1 500,00 Kz" in the viewer's locale. */
@@ -32,9 +47,7 @@ export function toMajorString(minor: number, minorUnit: number): string {
   return `${minor < 0 ? '-' : ''}${s.slice(0, -minorUnit)}.${s.slice(-minorUnit)}`.replace(/\.?0+$/, '');
 }
 
-/** A UTC calendar day `offsetDays` from now, as yyyy-mm-dd (for date inputs and report ranges). */
-export function utcDay(offsetDays = 0): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
+/** The calendar day `offsetDays` from now in the display zone, as yyyy-mm-dd (date inputs, report ranges). */
+export function localDay(offsetDays = 0): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: displayTimeZone() }).format(new Date(Date.now() + offsetDays * 86_400_000));
 }

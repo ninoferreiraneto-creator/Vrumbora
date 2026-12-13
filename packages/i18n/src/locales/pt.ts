@@ -688,6 +688,17 @@ export const pt: typeof en = {
       date: 'Dia',
       cancelled: 'Canceladas',
     },
+    home: { today: 'Hoje', week: 'Últimos 7 dias', fullReport: 'Relatório completo', waiting: 'À espera da equipa' },
+    demo: {
+      title: 'Códigos de demonstração',
+      warning: 'AMBIENTE DE DEMONSTRAÇÃO: dados fictícios. Os códigos aparecem aqui em vez de serem enviados por SMS.',
+      hint: 'Peça o código na app e leia-o aqui. A página atualiza a cada 5 segundos.',
+      none: 'Nenhum código pedido nos últimos minutos.',
+      phone: 'Telefone',
+      code: 'Código',
+      sent: 'Pedido',
+      expires: 'Válido até',
+    },
     audit: {
       title: 'Registo de auditoria',
       when: 'Quando',

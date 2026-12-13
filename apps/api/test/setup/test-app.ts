@@ -44,13 +44,12 @@ export interface TestContext {
   close: () => Promise<void>;
 }
 
-export async function createTestApp(): Promise<TestContext> {
-  const env = buildTestEnv();
+export async function createTestApp(opts: { env?: Record<string, string>; realOtpProviders?: boolean } = {}): Promise<TestContext> {
+  const env = buildTestEnv(opts.env);
   const otp = new CapturingOtpProvider();
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(env)] })
-    .overrideProvider(OTP_PROVIDERS)
-    .useValue([otp])
-    .compile();
+  const builder = Test.createTestingModule({ imports: [AppModule.forRoot(env)] });
+  // Some tests exercise the app's own (non-production) providers, e.g. the demo inbox.
+  const moduleRef = opts.realOtpProviders ? await builder.compile() : await builder.overrideProvider(OTP_PROVIDERS).useValue([otp]).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error'] });
   await configureApp(app, env);
   await app.init();
