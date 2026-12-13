@@ -201,8 +201,11 @@ describe('Operations: promotions, support, reports, privacy and audit', () => {
       const mine = (await as(p.token).get(`/v1/support/tickets/${created.id}`).expect(200)).body as SupportTicketDto & { messages: object[] };
       expect(mine.messages.map((m) => (m as { author: string }).author)).toEqual(['USER', 'ADMIN']);
       expect(JSON.stringify(mine)).not.toContain('staffName');
-      const inbox = (await as(p.token).get('/v1/notifications').expect(200)).body as { items: { type: string }[] };
-      expect(inbox.items.some((n) => n.type === 'SUPPORT_REPLY')).toBe(true);
+      // The notification is written by an event handler after the reply returns: wait for it.
+      await vi.waitFor(async () => {
+        const inbox = (await as(p.token).get('/v1/notifications').expect(200)).body as { items: { type: string }[] };
+        expect(inbox.items.some((n) => n.type === 'SUPPORT_REPLY')).toBe(true);
+      }, { timeout: 5000, interval: 100 });
 
       // A reply re-opens; closing ends it; closed tickets reject more messages.
       expect(((await as(p.token).post(`/v1/support/tickets/${created.id}/messages`, { body: 'Obrigada!' }).expect(200)).body as SupportTicketDto).status).toBe('OPEN');
