@@ -18,7 +18,7 @@ aparece ⚖️, precisa de um advogado ou contabilista.
 | 1 | Empresa, licenças e documentos legais | Você + ⚖️ | semanas a meses (começar já) |
 | 2 | Contas de serviços (cloud, domínio, Google, Expo, lojas) | Você | 1 a 2 semanas (Apple/D-U-N-S demora) |
 | 3 | Fornecedor de SMS | Você + 🧑‍💻 | 1 a 3 semanas |
-| 4 | O que ainda falta programar | 🧑‍💻 | 1 a 2 semanas |
+| 4 | O que ainda falta programar (sobretudo a ligação ao SMS) | 🧑‍💻 | alguns dias |
 | 5 | Cloud: servidores, base de dados, segredos | 🧑‍💻 (com você presente) | 2 a 5 dias |
 | 6 | Configurar o país, preços e equipa no painel | Você | 1 a 2 dias |
 | 7 | App: builds de teste e piloto com motoristas reais | Você + 🧑‍💻 | 2 a 4 semanas |
@@ -90,20 +90,26 @@ Em produção, o sistema **recusa arrancar** sem um fornecedor de SMS real.
 
 ## Passo 4: o que ainda falta programar 🧑‍💻
 
-Peça ao Claude ou a um programador. Os pontos 1 a 3 são obrigatórios: sem o primeiro, o sistema
-**nem arranca em produção**; sem o segundo e o terceiro, as lojas recusam a app.
+Peça ao Claude ou a um programador. O ponto 1 é obrigatório: sem ele, o sistema **nem arranca em
+produção**.
 
 1. **Ligação ao fornecedor de SMS** escolhido, para os códigos de entrada e para os SMS do SOS.
    Hoje só existem a "consola" (para programadores) e a caixa de demonstração, e as duas são
    recusadas em produção.
-2. **Conta para os revisores das lojas:** a Apple e a Google pedem uma forma de entrar na app
-   para a revisarem. É preciso um mecanismo seguro (por exemplo, um número de teste com código fixo
-   que só funciona para essa conta, fica no registo de auditoria e pode ser desligado no painel).
-3. **Página web para pedir a eliminação da conta:** a Google Play exige uma ligação na internet,
-   além do botão que já existe dentro da app.
-4. **Páginas no painel para gerir a equipa** (criar, desativar, mudar papel) e para editar países,
-   cidades, comissão, imposto, documentos exigidos e idade dos veículos. Até lá, o programador
-   faz estas alterações diretamente na base de dados.
+2. ✅ **Já feito: conta para os revisores das lojas.** No painel, em **Revisão das lojas**, o
+   Super Admin cria um acesso para um número de telefone da empresa. Esse número não recebe SMS e
+   entra com um código fixo, mostrado uma só vez. O acesso expira sozinho (no máximo 90 dias), pode
+   ser desligado a qualquer momento e cada entrada fica no registo de auditoria. O sistema recusa
+   números que já pertencem a clientes.
+3. ✅ **Já feito: página web para eliminar a conta.** Fica em `https://painel.<domínio>/eliminar-conta`
+   (também em `/delete-account`). A pessoa recebe um código por SMS, vê se perde créditos e
+   confirma. A página não revela se um número tem conta.
+4. ✅ **Já feito: gestão no painel.** **Equipa** (criar contas, mudar papel e países, desativar,
+   dar nova palavra-passe), **A minha conta** (mudar a própria palavra-passe) e **Países e
+   cidades** (comissão, imposto, estado do país, fuso horário, categorias e idade dos veículos,
+   documentos pedidos aos motoristas).
+   Ainda com o programador: **acrescentar um país ou uma cidade nova** (é preciso desenhar a zona
+   onde a cidade funciona no mapa) e mudar a moeda.
 5. *(Opcional, mais tarde)* Mapa dentro da app (Google Maps SDK para Android e iOS).
 6. *(Opcional, mais tarde)* Pagamentos eletrónicos: cartão, multicaixa ou carteiras móveis. Nesta
    versão, os pagamentos são em dinheiro e créditos.
@@ -192,15 +198,17 @@ registo o que falta. É de propósito.
 2. **Finanças → Definições por país:** créditos **desligados** até haver parecer (Passo 1).
 3. **Promoções**, se quiser campanhas de lançamento.
 
-**Com o programador 🧑‍💻** (hoje o painel só mostra estes dados e ainda não os edita; ver Passo 4):
-
-4. **País e cidades:** moeda, comissão, imposto e fuso horário de cada cidade.
-5. **Verificação de motoristas:** documentos exigidos e idade máxima dos veículos por cidade e
-   categoria.
+4. **Países e cidades:** comissão, imposto, estado do país e fuso horário de cada cidade (só o
+   Super Admin muda a comissão, o imposto e o estado do país).
+5. **Países e cidades → categorias e documentos:** idade máxima dos veículos por cidade e
+   categoria, e que documentos são pedidos aos motoristas.
 6. **Equipa:** uma conta para cada pessoa, com o papel certo (Operações, Suporte, Finanças,
-   Análise, Verificação) e só no país dela. Cada pessoa recebe uma palavra-passe temporária (por
-   um canal seguro, nunca por email ou chat) e ativa o seu código de autenticação. Nunca partilhe
-   contas.
+   Análise, Verificação) e só no país dela. O painel mostra **uma só vez** a palavra-passe e um QR
+   code para a app de autenticação: entregue-os à pessoa em mão ou num gestor de palavras-passe,
+   nunca por email ou chat. Nunca partilhe contas. Quando alguém sai, **desative a conta** no mesmo
+   dia: o acesso termina na hora.
+
+**Com o programador 🧑‍💻:** acrescentar um país ou uma cidade nova (zona no mapa) e mudar a moeda.
 
 Tudo isto são **dados**, não código: mudar uma comissão ou acrescentar uma cidade não obriga a
 publicar uma nova versão.
@@ -235,13 +243,15 @@ publicar uma nova versão.
 1. Build final: `eas build --profile production --platform all`, depois `eas submit`.
 2. Prepare para cada loja:
    - nome, descrição, capturas de ecrã e ícone;
-   - ligação da **Política de Privacidade** e da **página de eliminação de conta** (Passo 4);
+   - ligação da **Política de Privacidade** e da **página de eliminação de conta**
+     (`https://painel.<domínio>/eliminar-conta`);
    - **localização em segundo plano**: as duas lojas pedem justificação. A Google pede também um
      **vídeo curto** a mostrar o Modo Motorista. Explique: "só no Modo Motorista, enquanto está
      disponível, para receber passageiros próximos".
    - formulário de **segurança dos dados** (Google) e "etiquetas de privacidade" (Apple): que
      dados recolhe (telefone, nome, localização, fotos de documentos) e para quê;
-   - **conta de revisão** (Passo 4).
+   - **conta de revisão:** crie-a no painel em **Revisão das lojas** e escreva o número e o código
+     nas instruções para o revisor. Desligue-a quando a app for aprovada.
 3. A primeira revisão pode demorar de alguns dias a 2 semanas, e é normal haver pedidos de
    correção.
 4. Lance primeiro numa só cidade. Aumente o valor `MIN_APP_VERSION` só quando quiser obrigar todos
@@ -269,12 +279,12 @@ publicar uma nova versão.
 - [ ] Termos, Política de Privacidade (em endereço público) e contrato de motoristas
 - [ ] Parecer sobre créditos (até lá: desligados)
 - [ ] Fornecedor de SMS escolhido e ligado 🧑‍💻
-- [ ] Conta de revisão para as lojas e página web de eliminação de conta 🧑‍💻
+- [ ] Acesso de revisão criado no painel e página de eliminação de conta publicada
 - [ ] Cloud criada, com cópias de segurança automáticas, encriptação e alertas
 - [ ] Segredos **só** no cofre, e chaves novas de produção
 - [ ] Chave do Google Maps restringida, com orçamento e alerta
 - [ ] Primeiro Super Admin com código de autenticação guardado
-- [ ] Gestão da equipa e de países no painel (ou feita pelo programador) 🧑‍💻
+- [ ] Contas da equipa criadas no painel, cada uma com o seu código de autenticação
 - [ ] País, cidades, preços, imposto e comissão configurados
 - [ ] Piloto fechado concluído e reconciliação a bater certo
 - [ ] Apps aprovadas na Google Play e na App Store

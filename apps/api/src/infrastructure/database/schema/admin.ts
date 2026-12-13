@@ -1,6 +1,6 @@
 /** Owned by modules/admin. Staff accounts are separate from mobile-app users. */
 import { sql } from 'drizzle-orm';
-import { check, index, inet, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, index, inet, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { createdAt, pk, updatedAt } from './types.js';
 
 export const adminUsers = pgTable(
@@ -16,6 +16,8 @@ export const adminUsers = pgTable(
     scopeCountryIds: uuid('scope_country_ids').array().notNull().default(sql`'{}'::uuid[]`),
     scopeCityIds: uuid('scope_city_ids').array().notNull().default(sql`'{}'::uuid[]`),
     status: text('status').notNull().default('ACTIVE'),
+    /** Bumped on disable, role/scope change and credential reset: older tokens stop working at once. */
+    tokenVersion: integer('token_version').notNull().default(0),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

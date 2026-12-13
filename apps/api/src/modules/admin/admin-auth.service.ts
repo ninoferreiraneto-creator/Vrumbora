@@ -92,7 +92,7 @@ export class AdminAuthService implements OnModuleInit {
 
     const me = toAdminMe(admin);
     const accessToken = await this.jwt.sign(
-      { role: me.role, sc: me.scopeCountryIds, sci: me.scopeCityIds },
+      { role: me.role, sc: me.scopeCountryIds, sci: me.scopeCityIds, tv: admin.tokenVersion },
       { subject: admin.id, audience: ADMIN_AUDIENCE, ttlSec: this.env.ADMIN_TOKEN_TTL_SEC },
     );
     return { accessToken, expiresIn: this.env.ADMIN_TOKEN_TTL_SEC, admin: me };

@@ -51,3 +51,8 @@ export function toMajorString(minor: number, minorUnit: number): string {
 export function localDay(offsetDays = 0): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: displayTimeZone() }).format(new Date(Date.now() + offsetDays * 86_400_000));
 }
+
+/** The current time as an ISO string (kept out of render bodies for the purity lint rule). */
+export function nowIso(): string {
+  return new Date().toISOString();
+}

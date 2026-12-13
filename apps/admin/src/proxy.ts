@@ -10,6 +10,13 @@ export function proxy(req: NextRequest) {
   const hasSession = req.cookies.has(SESSION_COOKIE);
   const { pathname } = req.nextUrl;
 
+  // The dashboard found the token expired or revoked (account disabled, role changed,
+  // password changed): drop the stale cookie here, or /login would bounce back to /dashboard.
+  if (pathname === '/login' && req.nextUrl.searchParams.has('expired')) {
+    const res = NextResponse.next();
+    res.cookies.delete(SESSION_COOKIE);
+    return res;
+  }
   if (pathname.startsWith('/dashboard') && !hasSession) {
     return NextResponse.redirect(new URL('/login', req.url));
   }
