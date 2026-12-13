@@ -26,7 +26,12 @@ import { AuditService } from './audit.service.js';
 type AdminRow = typeof adminUsers.$inferSelect;
 
 /** No look-alike characters (0/O, 1/l/I): the password is read off a screen and typed. */
-const PASSWORD_ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const LOOK_ALIKES = new Set(['0', '1', 'l', 'I', 'O', 'o']);
+const PASSWORD_ALPHABET = [
+  ...Array.from({ length: 26 }, (_, i) => String.fromCharCode(97 + i)),
+  ...Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i)),
+  ...Array.from({ length: 10 }, (_, i) => String(i)),
+].filter((c) => !LOOK_ALIKES.has(c));
 
 function temporaryPassword(): string {
   const chars = Array.from({ length: 20 }, () => PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)]);
