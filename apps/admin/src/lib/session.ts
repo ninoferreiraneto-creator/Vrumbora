@@ -60,6 +60,7 @@ export async function apiFetch<T>(path: string, init: RequestInit & { token?: st
   if (!res.ok) {
     throw new AdminApiError(res.status, (await res.json().catch(() => undefined)) as ProblemDetails);
   }
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 

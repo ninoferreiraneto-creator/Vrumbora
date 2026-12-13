@@ -1,4 +1,6 @@
 import '../lib/i18n';
+// Registers the background location task at startup (the OS may wake the app for it).
+import '../lib/driver-location';
 import { AppMode } from '@vrumbora/contracts';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';

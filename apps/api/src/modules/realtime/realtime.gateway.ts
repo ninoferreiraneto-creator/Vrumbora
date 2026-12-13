@@ -52,6 +52,49 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
     this.events.subscribe('driver.document_reviewed', ({ userId, documentId, status, reason }) => {
       this.emitToUser(userId, 'driver.document_reviewed', { documentId, status, reason: reason ?? null });
     });
+    this.events.subscribe('ride.request.offered', ({ driverProfileId, request }) => {
+      this.emitToDriver(driverProfileId, 'ride.request.new', request);
+    });
+    this.events.subscribe('ride.request.withdrawn', ({ rideId, driverProfileIds, reason }) => {
+      for (const id of driverProfileIds) this.emitToDriver(id, 'ride.request.withdrawn', { rideId, reason });
+    });
+    this.events.subscribe('ride.request.updated', ({ rideId, offerMinor, driverProfileIds }) => {
+      for (const id of driverProfileIds) this.emitToDriver(id, 'ride.request.updated', { rideId, offerMinor });
+    });
+    this.events.subscribe('ride.offer.countered', ({ passengerUserId, offer }) => {
+      this.emitToUser(passengerUserId, 'ride.offer.countered', offer);
+    });
+    this.events.subscribe('ride.offer.closed', ({ rideId, offerId, status, userIds, driverProfileIds }) => {
+      for (const id of userIds) this.emitToUser(id, 'ride.offer.closed', { rideId, offerId, status });
+      for (const id of driverProfileIds) this.emitToDriver(id, 'ride.offer.closed', { rideId, offerId, status });
+    });
+    this.events.subscribe('ride.phase_changed', ({ rideId, passengerUserId, phase }) => {
+      this.emitToUser(passengerUserId, 'ride.phase_changed', { rideId, phase });
+    });
+    this.events.subscribe('favorite.share_received', ({ userId, ...data }) => {
+      this.emitToUser(userId, 'favorite.share_received', data);
+    });
+    this.events.subscribe('trusted_contact.invited', ({ userId, ...data }) => {
+      this.emitToUser(userId, 'trusted_contact.invited', data);
+    });
+    this.events.subscribe('notification.created', ({ userId, notification }) => {
+      this.emitToUser(userId, 'notification.new', notification);
+    });
+    this.events.subscribe('wallet.change.proposed', ({ passengerUserId, change }) => {
+      this.emitToUser(passengerUserId, 'wallet.change.updated', change);
+    });
+    this.events.subscribe('wallet.change.resolved', ({ userIds, change }) => {
+      for (const id of userIds) this.emitToUser(id, 'wallet.change.updated', change);
+    });
+    this.events.subscribe('safety.sos.acknowledged', ({ userId, incidentId }) => {
+      this.emitToUser(userId, 'safety.sos.acknowledged', { incidentId });
+    });
+    this.events.subscribe('ride.status_changed', ({ rideId, status, at, userIds }) => {
+      for (const id of userIds) this.emitToUser(id, 'ride.status_changed', { rideId, status, at });
+    });
+    this.events.subscribe('ride.driver_location', ({ passengerUserId, ...data }) => {
+      this.emitToUser(passengerUserId, 'ride.driver_location', data);
+    });
     this.events.subscribe('user.session_revoked', ({ sessionId, reason }) => {
       this.emitToSession(sessionId, 'session.revoked', { reason });
       this.server.in(sessionRoom(sessionId)).disconnectSockets(true);
@@ -76,6 +119,11 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit {
 
   emitToUser<K extends keyof ServerEvents>(userId: string, type: K, data: ServerEvents[K]): void {
     this.server.to(userRoom(userId)).emit(type, envelope(type, data));
+  }
+
+  /** Driver rooms exist only for sockets in Driver Mode, so passengers never get ride requests. */
+  emitToDriver<K extends keyof ServerEvents>(driverProfileId: string, type: K, data: ServerEvents[K]): void {
+    this.server.to(driverRoom(driverProfileId)).emit(type, envelope(type, data));
   }
 
   emitToSession<K extends keyof ServerEvents>(sessionId: string, type: K, data: ServerEvents[K]): void {

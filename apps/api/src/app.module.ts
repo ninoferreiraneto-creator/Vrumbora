@@ -8,6 +8,7 @@ import { DatabaseModule } from './infrastructure/database/database.module.js';
 import type { Redis } from 'ioredis';
 import { REDIS, RedisModule } from './infrastructure/redis/redis.module.js';
 import { RedisThrottlerStorage } from './infrastructure/redis/redis-throttler.storage.js';
+import { RoutingModule } from './infrastructure/routing/routing.js';
 import { StorageModule } from './infrastructure/storage/object-storage.js';
 import { AdminModule } from './modules/admin/index.js';
 import { AuthGuard, AuthModule } from './modules/auth/index.js';
@@ -16,6 +17,15 @@ import { DriversModule } from './modules/drivers/index.js';
 import { HealthModule } from './modules/health/index.js';
 import { RealtimeModule } from './modules/realtime/index.js';
 import { RidesModule } from './modules/rides/index.js';
+import { FavoritesModule } from './modules/favorites/index.js';
+import { NotificationsModule } from './modules/notifications/index.js';
+import { SafetyModule } from './modules/safety/index.js';
+import { WalletModule } from './modules/wallet/index.js';
+import { PromotionsModule } from './modules/promotions/index.js';
+import { SupportModule } from './modules/support/index.js';
+import { ReportsModule } from './modules/reports/index.js';
+import { PrivacyModule } from './modules/privacy/index.js';
+import { DemoModule } from './modules/demo/index.js';
 
 @Module({})
 export class AppModule {
@@ -28,6 +38,7 @@ export class AppModule {
         DatabaseModule,
         RedisModule,
         StorageModule,
+        RoutingModule,
         ThrottlerModule.forRootAsync({
           inject: [REDIS],
           useFactory: (redis: Redis) => ({
@@ -37,7 +48,16 @@ export class AppModule {
         }),
         GeoConfigModule,
         DriversModule,
+        FavoritesModule,
         RidesModule,
+        NotificationsModule,
+        SafetyModule,
+        WalletModule,
+        PromotionsModule,
+        SupportModule,
+        ReportsModule,
+        PrivacyModule,
+        DemoModule,
         AuthModule,
         AdminModule,
         RealtimeModule,

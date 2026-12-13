@@ -17,6 +17,7 @@ import { createDatabase, type Database } from './database.module.js';
 import {
   adminUsers,
   cities,
+  cityPricingRules,
   cityVehicleCategories,
   countries,
   currencies,
@@ -174,6 +175,62 @@ export async function seedSuperAdmin(
     : { created: false };
 }
 
+/**
+ * PLACEHOLDER prices for Luanda so the app can be tried end to end in development.
+ * They are NOT business-approved: operations must enter the real price list in the admin
+ * (Pricing → new version → activate) before launch. Never seeded in production.
+ * Amounts are AOA in minor units (× 100): base 500 Kz, 250 Kz/km, 30 Kz/min, minimum 1 000 Kz.
+ */
+export async function seedDevPricing(db: Database): Promise<void> {
+  const [luanda] = await db
+    .select({ id: cities.id })
+    .from(cities)
+    .innerJoin(countries, eq(countries.id, cities.countryId))
+    .where(and(eq(countries.iso2, 'AO'), sql`${cities.name}->>'en' = 'Luanda'`))
+    .limit(1);
+  if (!luanda) return;
+  const common = {
+    currency: 'AOA',
+    floorRatioBps: 8_500,
+    regulatoryFloorMinor: 0,
+    maxOfferRatioBps: 25_000,
+    roundingIncrementMinor: 5_000,
+    timeMultipliers: [{ from: '22:00', to: '05:00', bps: 11_000 }],
+    dispatchRadiiM: [2_000, 4_000, 7_000],
+    ringTimeoutSec: 25,
+    maxCandidatesPerRing: 5,
+    status: 'ACTIVE',
+    activatedAt: new Date(),
+    notes: 'Development placeholder: replace with the approved price list before launch.',
+  };
+  const prices = [
+    { id: VEHICLE_CATEGORY_IDS.ECONOMY, base: 50_000, km: 25_000, min: 3_000, booking: 10_000, minimum: 100_000 },
+    { id: VEHICLE_CATEGORY_IDS.MOTO, base: 30_000, km: 15_000, min: 2_000, booking: 5_000, minimum: 60_000 },
+    { id: VEHICLE_CATEGORY_IDS.COMFORT, base: 70_000, km: 35_000, min: 4_000, booking: 10_000, minimum: 150_000 },
+    { id: VEHICLE_CATEGORY_IDS.XL, base: 80_000, km: 40_000, min: 4_500, booking: 10_000, minimum: 180_000 },
+    { id: VEHICLE_CATEGORY_IDS.BLACK, base: 100_000, km: 50_000, min: 6_000, booking: 15_000, minimum: 250_000 },
+  ];
+  for (const p of prices) {
+    const existing = await db
+      .select({ id: cityPricingRules.id })
+      .from(cityPricingRules)
+      .where(and(eq(cityPricingRules.cityId, luanda.id), eq(cityPricingRules.vehicleCategoryId, p.id)))
+      .limit(1);
+    if (existing.length) continue;
+    await db.insert(cityPricingRules).values({
+      ...common,
+      cityId: luanda.id,
+      vehicleCategoryId: p.id,
+      version: 1,
+      baseFareMinor: p.base,
+      perKmMinor: p.km,
+      perMinuteMinor: p.min,
+      bookingFeeMinor: p.booking,
+      minimumFareMinor: p.minimum,
+    });
+  }
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   if (existsSync('.env')) process.loadEnvFile('.env');
   const url = process.env.DATABASE_URL;
@@ -183,6 +240,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     await seedReferenceData(db);
     await seedLaunchMarketKyc(db);
     console.log('Reference data seeded (currencies, AO / Luanda, KYC requirements).');
+    if (process.env.NODE_ENV !== 'production') {
+      await seedDevPricing(db);
+      console.log('Development PLACEHOLDER prices seeded for Luanda (replace them in the admin before launch).');
+    }
     const { ADMIN_SEED_EMAIL: email, ADMIN_SEED_PASSWORD: password, DATA_ENCRYPTION_KEY_B64: key } =
       process.env;
     if (email && password && key) {

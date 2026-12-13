@@ -48,6 +48,28 @@ const EnvSchema = z
     S3_SSE: z.enum(['none', 'AES256', 'aws:kms']).default('none'),
     KYC_MAX_UPLOAD_BYTES: z.coerce.number().int().min(100_000).default(10 * 1024 * 1024),
 
+    // Road distance/duration for fares. `estimate` (straight line × detour factor) is for
+    // development and tests only; production must use a real routing provider.
+    ROUTING_PROVIDER: z.enum(['google', 'estimate']).default('estimate'),
+    GOOGLE_MAPS_API_KEY: z.string().optional(),
+    // Dispatch timers (ring expansion, search timeout). Off in tests, which drive time themselves.
+    DISPATCH_POLL_MS: z.coerce.number().int().min(200).max(10_000).default(1000),
+
+    // Phase 8: notifications and safety.
+    /** Public website that serves live trip-share pages (/trip/<token>). */
+    PUBLIC_WEB_URL: z.url().default('http://localhost:3001'),
+    PUSH_PROVIDER: z.enum(['log', 'expo']).default('log'),
+    /** Optional: Expo push security token (Expo dashboard → Access tokens). */
+    EXPO_ACCESS_TOKEN: z.string().optional(),
+    /** SOS and safety texts. Real SMS adapters are added per market, like OTP providers. */
+    SMS_PROVIDER: z.enum(['console']).default('console'),
+
+    /** Demo environment: shows sign-in codes to super admins (see docs). Never in production. */
+    DEMO_MODE: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+
     DATA_ENCRYPTION_KEY_B64: z
       .string()
       .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64-encoded'),
@@ -59,6 +81,31 @@ const EnvSchema = z
         path: ['OTP_DEFAULT_PROVIDER'],
         message: 'the console OTP provider is not allowed in production',
       });
+    }
+    if (env.NODE_ENV === 'production' && (env.DEMO_MODE || env.OTP_DEFAULT_PROVIDER === 'demo-inbox')) {
+      ctx.addIssue({ code: 'custom', path: ['DEMO_MODE'], message: 'demo mode and the demo sign-in inbox are not allowed in production' });
+    }
+    if (env.DEMO_MODE && env.OTP_DEFAULT_PROVIDER !== 'demo-inbox') {
+      ctx.addIssue({ code: 'custom', path: ['OTP_DEFAULT_PROVIDER'], message: 'demo mode needs OTP_DEFAULT_PROVIDER=demo-inbox' });
+    }
+    if (env.NODE_ENV === 'production' && env.ROUTING_PROVIDER !== 'google') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ROUTING_PROVIDER'],
+        message: 'fares in production must use real road routes (set ROUTING_PROVIDER=google)',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.PUSH_PROVIDER === 'log') {
+      ctx.addIssue({ code: 'custom', path: ['PUSH_PROVIDER'], message: 'push notifications must be delivered in production (set PUSH_PROVIDER=expo)' });
+    }
+    if (env.NODE_ENV === 'production' && env.SMS_PROVIDER === 'console') {
+      ctx.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'SOS messages need a real SMS provider in production' });
+    }
+    if (env.NODE_ENV === 'production' && !env.PUBLIC_WEB_URL.startsWith('https://')) {
+      ctx.addIssue({ code: 'custom', path: ['PUBLIC_WEB_URL'], message: 'trip-share links must use https in production' });
+    }
+    if (env.ROUTING_PROVIDER === 'google' && !env.GOOGLE_MAPS_API_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['GOOGLE_MAPS_API_KEY'], message: 'is required when ROUTING_PROVIDER=google' });
     }
   });
 

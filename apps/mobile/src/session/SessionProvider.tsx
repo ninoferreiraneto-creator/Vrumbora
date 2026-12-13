@@ -13,6 +13,8 @@ import { io, type Socket } from 'socket.io-client';
 import { api } from '../lib/api';
 import { API_URL } from '../lib/config';
 import { driverApplicationEvents } from '../lib/driver-events';
+import { registerForPush, unregisterPush } from '../lib/push';
+import { RIDE_EVENT_NAMES, rideEvents } from '../lib/ride-events';
 
 type SessionState =
   | { status: 'loading' }
@@ -69,6 +71,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       driverApplicationEvents.emit();
     });
     socket.on('driver.document_reviewed', () => driverApplicationEvents.emit());
+    for (const name of RIDE_EVENT_NAMES) {
+      socket.on(name, (e: RealtimeEnvelope) => rideEvents.emit(name, e.data as never));
+    }
     socket.on('session.revoked', () => {
       void api.clearTokens().then(signOutLocally);
     });
@@ -96,6 +101,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return disconnectSocket;
   }, [connectSocket, disconnectSocket, refreshMe, signOutLocally]);
 
+  // Push notifications follow the signed-in account (asked once, after sign-in).
+  const signedIn = state.status === 'signedIn';
+  useEffect(() => {
+    if (signedIn) void registerForPush();
+  }, [signedIn]);
+
   const value = useMemo<SessionContextValue>(
     () => ({
       state,
@@ -115,6 +126,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       refreshMe,
       logout: async () => {
+        await unregisterPush();
         await api.logout();
         signOutLocally();
       },

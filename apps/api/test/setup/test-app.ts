@@ -44,13 +44,12 @@ export interface TestContext {
   close: () => Promise<void>;
 }
 
-export async function createTestApp(): Promise<TestContext> {
-  const env = buildTestEnv();
+export async function createTestApp(opts: { env?: Record<string, string>; realOtpProviders?: boolean } = {}): Promise<TestContext> {
+  const env = buildTestEnv(opts.env);
   const otp = new CapturingOtpProvider();
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(env)] })
-    .overrideProvider(OTP_PROVIDERS)
-    .useValue([otp])
-    .compile();
+  const builder = Test.createTestingModule({ imports: [AppModule.forRoot(env)] });
+  // Some tests exercise the app's own (non-production) providers, e.g. the demo inbox.
+  const moduleRef = opts.realOtpProviders ? await builder.compile() : await builder.overrideProvider(OTP_PROVIDERS).useValue([otp]).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: ['error'] });
   await configureApp(app, env);
   await app.init();
@@ -103,12 +102,14 @@ export async function login(
 
 /** Simulates what Phase 3's admin approval will do: driver profile + DRIVER role. */
 /** Shortcut to an approved driver with an approved vehicle (bypasses the KYC flow). */
-export async function makeApprovedDriver(ctx: TestContext, userId: string): Promise<string> {
+export async function makeApprovedDriver(ctx: TestContext, userId: string, categoryId?: string): Promise<string> {
   const [city] = await ctx.db
     .select({ id: cities.id, countryId: cities.countryId })
     .from(cities)
     .limit(1);
-  const [category] = await ctx.db.select({ id: vehicleCategories.id }).from(vehicleCategories).limit(1);
+  const [category] = categoryId
+    ? [{ id: categoryId }]
+    : await ctx.db.select({ id: vehicleCategories.id }).from(vehicleCategories).limit(1);
   return ctx.db.transaction(async (tx) => {
     const [profile] = await tx
       .insert(driverProfiles)

@@ -14,8 +14,7 @@ import {
 } from '@vrumbora/contracts';
 import type { Request } from 'express';
 import { AdminOnly, CurrentAdmin, type AdminPrincipal } from '../../common/auth/auth-context.js';
-import { ZodPipe } from '../../common/validation/zod.pipe.js';
-import { UuidParam } from './driver-application.controller.js';
+import { UuidParam, ZodPipe } from '../../common/validation/zod.pipe.js';
 import { KycReviewService } from './kyc-review.service.js';
 
 const REVIEWERS = [AdminRole.KYC_REVIEWER, AdminRole.OPS_MANAGER] as const;

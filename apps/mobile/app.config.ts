@@ -30,6 +30,7 @@ const config: ExpoConfig = {
     'expo-router',
     'expo-secure-store',
     'expo-localization',
+    ['expo-notifications', { color: '#0B5FFF' }],
     [
       'expo-image-picker',
       {
@@ -38,9 +39,24 @@ const config: ExpoConfig = {
         microphonePermission: false,
       },
     ],
+    [
+      'expo-location',
+      {
+        // Shown by the OS. Only Driver Mode ever asks for "Always"; passengers are asked for
+        // "While using the app" to set the pickup point.
+        locationWhenInUsePermission: 'VRUMBORA uses your location to set your pickup point and, in Driver Mode, to match you with nearby passengers.',
+        locationAlwaysAndWhenInUsePermission:
+          'In Driver Mode, VRUMBORA uses your location while you are online, even with the screen off, so passengers nearby can be matched with you. It stops when you go offline.',
+        isIosBackgroundLocationEnabled: true,
+        isAndroidBackgroundLocationEnabled: true,
+        isAndroidForegroundServiceEnabled: true,
+      },
+    ],
   ],
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000',
+    // Expo project id (not a secret): needed for push tokens. Set after `eas init`.
+    eas: process.env.EXPO_PUBLIC_EAS_PROJECT_ID ? { projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID } : undefined,
   },
 };
 

@@ -1,6 +1,6 @@
 import { type PipeTransform } from '@nestjs/common';
 import { ErrorCode } from '@vrumbora/contracts';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { AppError } from '../errors/app-error.js';
 
 /**
@@ -20,3 +20,6 @@ export class ZodPipe<S extends z.ZodType> implements PipeTransform<unknown, z.in
     return result.data;
   }
 }
+
+/** Path parameter that must be a UUID: `@Param('id', UuidParam) id: string`. */
+export const UuidParam = new ZodPipe(z.uuid());
