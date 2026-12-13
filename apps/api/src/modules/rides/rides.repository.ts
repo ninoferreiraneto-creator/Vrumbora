@@ -1,18 +1,21 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   ACTIVE_RIDE_STATUSES,
+  type OfferStatus,
   type PaymentMethod,
   type RideDto,
   type RideRequestDto,
   type RideStatus,
 } from '@vrumbora/contracts';
-import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { DB, type Database, type DbOrTx } from '../../infrastructure/database/database.module.js';
 import {
+  cityPricingRules,
   currencies,
   driverProfiles,
   rideDispatchAttempts,
+  rideOffers,
   rides,
   rideStatusHistory,
   users,
@@ -33,6 +36,8 @@ const CONTACT_STATUSES: readonly RideStatus[] = ['DRIVER_ASSIGNED', 'DRIVER_ARRI
 /** Everything needed to show a ride to either side, in one query. */
 export interface RideView {
   ride: RideRow;
+  roundingIncrementMinor: number;
+  maxCounterOffersPerDriver: number;
   pickupLat: number;
   pickupLng: number;
   dropoffLat: number;
@@ -113,7 +118,7 @@ export class RidesRepository {
     });
   }
 
-  /** Requests a driver was offered and has not answered, for rides still searching. */
+  /** Requests a driver was offered and has not answered (or countered), for rides still searching. */
   async pendingRequestsForDriver(driverProfileId: string): Promise<RideRequestDto[]> {
     const attempts = await this.db
       .select({ rideId: rideDispatchAttempts.rideId, distanceM: rideDispatchAttempts.distanceM, notifiedAt: rideDispatchAttempts.notifiedAt })
@@ -122,7 +127,7 @@ export class RidesRepository {
       .where(
         and(
           eq(rideDispatchAttempts.driverProfileId, driverProfileId),
-          isNull(rideDispatchAttempts.response),
+          or(isNull(rideDispatchAttempts.response), eq(rideDispatchAttempts.response, 'COUNTERED')),
           eq(rides.status, 'SEARCHING'),
         ),
       )
@@ -131,10 +136,44 @@ export class RidesRepository {
     if (attempts.length === 0) return [];
     const views = await this.findViews(inArray(rides.id, attempts.map((a) => a.rideId)), attempts.length);
     const byId = new Map(views.map((v) => [v.ride.id, v]));
+    const counters = await this.counterStates(attempts.map((a) => a.rideId), driverProfileId);
     return attempts.flatMap((a) => {
       const v = byId.get(a.rideId);
-      return v ? [toRequestDto(v, a.distanceM, a.notifiedAt)] : [];
+      return v ? [toRequestDto(v, a.distanceM, a.notifiedAt, counters.get(a.rideId))] : [];
     });
+  }
+
+  /** How many counter-offers a driver made on each ride, and the latest one. */
+  async counterStates(rideIds: string[], driverProfileId: string, tx: DbOrTx = this.db): Promise<Map<string, CounterState>> {
+    const out = new Map<string, CounterState>();
+    if (rideIds.length === 0) return out;
+    const rows = await tx
+      .select({
+        id: rideOffers.id,
+        rideId: rideOffers.rideId,
+        amountMinor: rideOffers.amountMinor,
+        status: rideOffers.status,
+        expiresAt: rideOffers.expiresAt,
+      })
+      .from(rideOffers)
+      .where(
+        and(
+          inArray(rideOffers.rideId, rideIds),
+          eq(rideOffers.driverProfileId, driverProfileId),
+          eq(rideOffers.kind, 'DRIVER_COUNTER'),
+        ),
+      )
+      .orderBy(desc(rideOffers.createdAt));
+    for (const r of rows) {
+      const cur = out.get(r.rideId);
+      if (cur) cur.used += 1;
+      else
+        out.set(r.rideId, {
+          used: 1,
+          latest: { id: r.id, amountMinor: r.amountMinor, status: r.status as OfferStatus, expiresAt: r.expiresAt! },
+        });
+    }
+    return out;
   }
 
   private viewQuery(tx: DbOrTx) {
@@ -148,6 +187,8 @@ export class RidesRepository {
         categoryName: vehicleCategories.name,
         categoryCode: vehicleCategories.code,
         currencyMinorUnit: currencies.minorUnit,
+        roundingIncrementMinor: cityPricingRules.roundingIncrementMinor,
+        maxCounterOffersPerDriver: cityPricingRules.maxCounterOffersPerDriver,
         passengerFirstName: passengerUser.firstName,
         passengerPhone: passengerUser.phoneE164,
         driverUserId: driverProfiles.userId,
@@ -162,6 +203,7 @@ export class RidesRepository {
       .from(rides)
       .innerJoin(vehicleCategories, eq(vehicleCategories.id, rides.vehicleCategoryId))
       .innerJoin(currencies, eq(currencies.code, rides.currency))
+      .innerJoin(cityPricingRules, eq(cityPricingRules.id, rides.pricingRuleId))
       .innerJoin(passengerUser, eq(passengerUser.id, rides.passengerUserId))
       .leftJoin(driverProfiles, eq(driverProfiles.id, rides.driverProfileId))
       .leftJoin(driverUser, eq(driverUser.id, driverProfiles.userId))
@@ -171,6 +213,8 @@ export class RidesRepository {
 
 type ViewRow = {
   ride: RideRow;
+  roundingIncrementMinor: number;
+  maxCounterOffersPerDriver: number;
   pickupLat: number;
   pickupLng: number;
   dropoffLat: number;
@@ -200,6 +244,8 @@ function toView(r: ViewRow): RideView {
     categoryName: r.categoryName,
     categoryCode: r.categoryCode,
     currencyMinorUnit: r.currencyMinorUnit,
+    roundingIncrementMinor: r.roundingIncrementMinor,
+    maxCounterOffersPerDriver: r.maxCounterOffersPerDriver,
     passengerFirstName: r.passengerFirstName,
     passengerPhone: r.passengerPhone,
     driverUserId: r.driverUserId,
@@ -231,6 +277,7 @@ export function toRideDto(v: RideView, viewer: 'PASSENGER' | 'DRIVER', driverSta
     routePolyline: r.routePolyline,
     currency: r.currency,
     currencyMinorUnit: v.currencyMinorUnit,
+    roundingIncrementMinor: v.roundingIncrementMinor,
     suggestedMinor: r.suggestedFareMinor,
     minimumFloorMinor: r.minimumFloorFareMinor,
     maximumOfferMinor: r.maximumOfferFareMinor,
@@ -267,7 +314,14 @@ export function toRideDto(v: RideView, viewer: 'PASSENGER' | 'DRIVER', driverSta
   };
 }
 
-export function toRequestDto(v: RideView, distanceToPickupM: number, notifiedAt: Date): RideRequestDto {
+/** A driver's negotiation state on one ride. */
+export interface CounterState {
+  used: number;
+  latest: { id: string; amountMinor: number; status: OfferStatus; expiresAt: Date } | null;
+}
+const NO_COUNTERS: CounterState = { used: 0, latest: null };
+
+export function toRequestDto(v: RideView, distanceToPickupM: number, notifiedAt: Date, counters: CounterState = NO_COUNTERS): RideRequestDto {
   const r = v.ride;
   return {
     rideId: r.id,
@@ -282,5 +336,11 @@ export function toRequestDto(v: RideView, distanceToPickupM: number, notifiedAt:
     categoryName: v.categoryName,
     passengerFirstName: v.passengerFirstName,
     notifiedAt: notifiedAt.toISOString(),
+    maximumOfferMinor: r.maximumOfferFareMinor,
+    roundingIncrementMinor: v.roundingIncrementMinor,
+    countersLeft: Math.max(0, v.maxCounterOffersPerDriver - counters.used),
+    myCounter: counters.latest
+      ? { ...counters.latest, expiresAt: counters.latest.expiresAt.toISOString() }
+      : null,
   };
 }

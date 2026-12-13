@@ -7,6 +7,7 @@ import type {
   LatLng,
   LocationPoint,
   RideDto,
+  RideOfferDto,
   RideRequestDto,
   AddVehicleDto,
   AuthTokensResponse,
@@ -193,6 +194,18 @@ class ApiClient {
   cancelRide(id: string, reason?: string) {
     return this.request<RideDto>('POST', `/v1/rides/${id}/cancel`, reason ? { reason } : {});
   }
+  raiseOffer(id: string, amountMinor: number) {
+    return this.request<RideDto>('POST', `/v1/rides/${id}/offer`, { amountMinor });
+  }
+  rideOffers(id: string) {
+    return this.request<RideOfferDto[]>('GET', `/v1/rides/${id}/offers`);
+  }
+  acceptOffer(id: string, offerId: string) {
+    return this.request<RideDto>('POST', `/v1/rides/${id}/offers/${offerId}/accept`);
+  }
+  declineOffer(id: string, offerId: string) {
+    return this.request<void>('POST', `/v1/rides/${id}/offers/${offerId}/decline`);
+  }
 
   // Driver Mode: availability, location, requests, trip
   driverAvailability() {
@@ -209,6 +222,9 @@ class ApiClient {
   }
   acceptRequest(rideId: string) {
     return this.request<RideDto>('POST', `/v1/driver/ride-requests/${rideId}/accept`);
+  }
+  counterRequest(rideId: string, amountMinor: number) {
+    return this.request<RideRequestDto>('POST', `/v1/driver/ride-requests/${rideId}/counter`, { amountMinor });
   }
   declineRequest(rideId: string) {
     return this.request<void>('POST', `/v1/driver/ride-requests/${rideId}/decline`);

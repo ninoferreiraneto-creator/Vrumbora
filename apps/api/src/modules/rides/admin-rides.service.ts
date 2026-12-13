@@ -3,6 +3,8 @@ import {
   ErrorCode,
   type AdminRideDetail,
   type AdminRideListResponse,
+  type OfferKind,
+  type OfferStatus,
   type AdminRidesQuery,
   type RideStatus,
 } from '@vrumbora/contracts';
@@ -14,6 +16,7 @@ import { DB, type Database } from '../../infrastructure/database/database.module
 import {
   cities,
   cityPricingRules,
+  rideOffers,
   currencies,
   driverProfiles,
   rideDispatchAttempts,
@@ -114,7 +117,7 @@ export class AdminRidesService {
   async detail(admin: AdminPrincipal, rideId: string): Promise<AdminRideDetail> {
     const view = await this.scopedView(admin, rideId);
     const r = view.ride;
-    const [history, attempts, [rule]] = await Promise.all([
+    const [history, attempts, [rule], offers] = await Promise.all([
       this.db
         .select()
         .from(rideStatusHistory)
@@ -128,11 +131,19 @@ export class AdminRidesService {
         .where(eq(rideDispatchAttempts.rideId, rideId))
         .orderBy(asc(rideDispatchAttempts.notifiedAt)),
       this.db.select({ version: cityPricingRules.version }).from(cityPricingRules).where(eq(cityPricingRules.id, r.pricingRuleId)),
+      this.db
+        .select({ o: rideOffers, first: users.firstName, last: users.lastName })
+        .from(rideOffers)
+        .leftJoin(driverProfiles, eq(driverProfiles.id, rideOffers.driverProfileId))
+        .leftJoin(users, eq(users.id, driverProfiles.userId))
+        .where(eq(rideOffers.rideId, rideId))
+        .orderBy(asc(rideOffers.createdAt), asc(rideOffers.id)),
     ]);
     const state = r.driverProfileId ? await this.store.get(r.driverProfileId) : null;
     return {
       ride: toRideDto(view, 'PASSENGER', state),
       passengerUserId: r.passengerUserId,
+      passengerName: view.passengerFirstName,
       driverProfileId: r.driverProfileId,
       pricingRuleId: r.pricingRuleId,
       pricingRuleVersion: rule?.version ?? 0,
@@ -142,6 +153,14 @@ export class AdminRidesService {
         actorType: h.actorType,
         createdAt: h.createdAt.toISOString(),
         metadata: h.metadata,
+      })),
+      offers: offers.map(({ o, first, last }) => ({
+        kind: o.kind as OfferKind,
+        amountMinor: o.amountMinor,
+        status: o.status as OfferStatus,
+        driverName: o.driverProfileId ? fullName(first, last) : null,
+        createdAt: o.createdAt.toISOString(),
+        closedAt: o.closedAt?.toISOString() ?? null,
       })),
       attempts: attempts.map(({ a, first, last }) => ({
         driverProfileId: a.driverProfileId,

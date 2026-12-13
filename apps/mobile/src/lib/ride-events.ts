@@ -1,6 +1,13 @@
 import type { ServerEvents } from '@vrumbora/contracts';
 
-type RideEventName = 'ride.request.new' | 'ride.request.withdrawn' | 'ride.status_changed' | 'ride.driver_location';
+type RideEventName =
+  | 'ride.request.new'
+  | 'ride.request.withdrawn'
+  | 'ride.request.updated'
+  | 'ride.offer.countered'
+  | 'ride.offer.closed'
+  | 'ride.status_changed'
+  | 'ride.driver_location';
 type Listener<K extends RideEventName> = (data: ServerEvents[K]) => void;
 
 const listeners = new Map<RideEventName, Set<Listener<RideEventName>>>();
@@ -24,6 +31,9 @@ export const rideEvents = {
 export const RIDE_EVENT_NAMES: readonly RideEventName[] = [
   'ride.request.new',
   'ride.request.withdrawn',
+  'ride.request.updated',
+  'ride.offer.countered',
+  'ride.offer.closed',
   'ride.status_changed',
   'ride.driver_location',
 ];

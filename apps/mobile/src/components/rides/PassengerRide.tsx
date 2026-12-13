@@ -7,6 +7,7 @@ import { errorMessage } from '../../lib/errors';
 import { distanceM, formatDistance, formatFare } from '../../lib/format';
 import { Body, Button, colors, ErrorText, Title } from '../ui';
 import { Big, Card, LinkButton, Row } from './parts';
+import { PassengerNegotiation } from './PassengerNegotiation';
 
 /** The passenger's live ride: searching → driver coming → arrived → on the way. */
 export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (r: RideDto) => void }) {
@@ -46,6 +47,7 @@ export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (
           <Title>{t('passenger.searching')}</Title>
           <Body muted>{t('passenger.searchingHint', { fare: money(ride.offerMinor) })}</Body>
           {secondsLeft !== null ? <Text style={{ color: colors.muted, fontSize: 32, fontWeight: '700' }}>{secondsLeft}s</Text> : null}
+          <PassengerNegotiation ride={ride} onChanged={onChanged} />
         </>
       ) : (
         <>
@@ -71,7 +73,10 @@ export function PassengerRide({ ride, onChanged }: { ride: RideDto; onChanged: (
       <Card>
         <Row label={t('passenger.pickup')} value={ride.pickup.address ?? t('passenger.pickupCurrent')} />
         <Row label={t('passenger.destination')} value={ride.dropoff.address ?? '—'} />
-        <Row label={t('passenger.yourOffer')} value={money(ride.agreedFareMinor ?? ride.offerMinor)} />
+        <Row
+          label={ride.agreedFareMinor !== null ? t('negotiation.agreed') : t('passenger.yourOffer')}
+          value={money(ride.agreedFareMinor ?? ride.offerMinor)}
+        />
       </Card>
       <Body muted>{t('passenger.payCash')}</Body>
       {ride.status !== 'IN_PROGRESS' ? (

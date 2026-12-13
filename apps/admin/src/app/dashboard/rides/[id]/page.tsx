@@ -44,7 +44,7 @@ export default async function RideDetailPage({
         <dt>{await t('admin.rideList.requested')}</dt>
         <dd>{formatDateTime(r.requestedAt, locale)}</dd>
         <dt>{await t('admin.rideList.passenger')}</dt>
-        <dd>{r.passenger?.firstName ?? '—'}</dd>
+        <dd>{d.passengerName ?? '—'}</dd>
         <dt>{await t('admin.rideList.driver')}</dt>
         <dd>
           {r.driver ? `${r.driver.firstName ?? '—'}${r.driver.vehicle ? ` · ${r.driver.vehicle.plateNumber}` : ''}` : '—'}
@@ -90,6 +90,32 @@ export default async function RideDetailPage({
         </tbody>
       </table>
 
+      <h2>{await t('admin.rideList.negotiation')}</h2>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{await t('admin.rideList.requested')}</th>
+            <th scope="col">{await t('admin.rideList.offerBy')}</th>
+            <th scope="col" className="num">{await t('admin.rideList.fare')}</th>
+            <th scope="col">{await t('admin.rideList.response')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {await Promise.all(
+            d.offers.map(async (o, i) => (
+              <tr key={i}>
+                <td>{formatDateTime(o.createdAt, locale)}</td>
+                <td>
+                  {o.driverName ?? (await t('admin.rideList.passenger'))} · {await t(`admin.rideList.offerKind.${o.kind}`)}
+                </td>
+                <td className="num">{money(o.amountMinor)}</td>
+                <td>{await t(`admin.rideList.offerStatus.${o.status}`)}</td>
+              </tr>
+            )),
+          )}
+        </tbody>
+      </table>
+
       <h2>{await t('admin.rideList.dispatch')}</h2>
       {d.attempts.length === 0 ? (
         <p className="muted">{await t('admin.noRows')}</p>
@@ -112,7 +138,7 @@ export default async function RideDetailPage({
                   <td className="num">{a.ring + 1} ({(a.radiusM / 1000).toFixed(1)} km)</td>
                   <td className="num">{(a.distanceM / 1000).toFixed(2)} km</td>
                   <td>{formatDateTime(a.notifiedAt, locale)}</td>
-                  <td>{a.response ?? (await t('admin.rideList.pending'))}</td>
+                  <td>{a.response ? await t(`admin.rideList.responses.${a.response}`) : await t('admin.rideList.pending')}</td>
                 </tr>
               )),
             )}

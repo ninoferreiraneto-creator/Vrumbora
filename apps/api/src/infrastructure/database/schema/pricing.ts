@@ -71,6 +71,10 @@ export const cityPricingRules = pgTable(
     dispatchRadiiM: integer('dispatch_radii_m').array().notNull(),
     ringTimeoutSec: smallint('ring_timeout_sec').notNull(),
     maxCandidatesPerRing: smallint('max_candidates_per_ring').notNull(),
+    /** How many counter-offers one driver may make on one ride (0 = negotiation off). */
+    maxCounterOffersPerDriver: smallint('max_counter_offers_per_driver').notNull().default(1),
+    /** How long a driver's counter-offer stays open for the passenger. */
+    counterOfferTtlSec: smallint('counter_offer_ttl_sec').notNull().default(30),
     status: text('status').notNull().default('DRAFT'),
     notes: text('notes'),
     createdByAdminId: uuid('created_by_admin_id'),
@@ -91,6 +95,10 @@ export const cityPricingRules = pgTable(
       'city_pricing_rules_dispatch_chk',
       sql`cardinality(${t.dispatchRadiiM}) BETWEEN 1 AND 6 AND ${t.ringTimeoutSec} BETWEEN 5 AND 300
         AND ${t.maxCandidatesPerRing} BETWEEN 1 AND 50`,
+    ),
+    check(
+      'city_pricing_rules_negotiation_chk',
+      sql`${t.maxCounterOffersPerDriver} BETWEEN 0 AND 5 AND ${t.counterOfferTtlSec} BETWEEN 10 AND 120`,
     ),
     check(
       'city_pricing_rules_lifecycle_chk',

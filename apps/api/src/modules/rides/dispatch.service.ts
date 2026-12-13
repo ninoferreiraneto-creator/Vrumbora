@@ -1,10 +1,10 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import { DomainEventBus } from '../../common/events/domain-events.js';
 import { ENV, type Env } from '../../env/env.js';
 import { DB, type Database } from '../../infrastructure/database/database.module.js';
-import { rideDispatchAttempts, rides } from '../../infrastructure/database/schema/index.js';
+import { rideDispatchAttempts, rideOffers, rides } from '../../infrastructure/database/schema/index.js';
 import { REDIS } from '../../infrastructure/redis/redis.module.js';
 import { DriverLocationStore } from '../location/index.js';
 import { PricingService } from '../pricing/index.js';
@@ -13,6 +13,8 @@ import { RidesRepository, toRequestDto } from './rides.repository.js';
 /** Sorted set of ride ids scored by the time their search must move on (ms since epoch). */
 const TIMERS_KEY = 'dispatch:timers';
 const QUOTE_PURGE_EVERY_MS = 60 * 60 * 1000;
+/** What happens to offers still open when the search ends. */
+const OFFER_END = { TAKEN: 'SUPERSEDED', CANCELLED: 'WITHDRAWN', EXPIRED: 'EXPIRED' } as const;
 
 /**
  * Public dispatch (architecture §6.3, phase 2 only: favourites come in Phase 6).
@@ -124,7 +126,7 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
     const radiusM = rule.dispatchRadiiM[ringIndex]!;
 
     // Never offer a ride to its own passenger's driver profile, nor again to a driver who
-    // declined, backed out, or still has it on screen.
+    // declined, backed out, countered, or still has it on screen.
     const [blocked, ownProfile] = await Promise.all([
       this.db
         .select({ id: rideDispatchAttempts.driverProfileId })
@@ -132,7 +134,7 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
         .where(
           and(
             eq(rideDispatchAttempts.rideId, rideId),
-            sql`(${rideDispatchAttempts.response} IS NULL OR ${rideDispatchAttempts.response} IN ('DECLINED','CANCELLED_BY_DRIVER','ACCEPTED'))`,
+            sql`(${rideDispatchAttempts.response} IS NULL OR ${rideDispatchAttempts.response} IN ('DECLINED','CANCELLED_BY_DRIVER','ACCEPTED','COUNTERED'))`,
           ),
         ),
       this.repo.driverProfileIdOfUser(r.passengerUserId),
@@ -219,15 +221,22 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
     });
   }
 
-  /** Takes the request off every screen it is still on. */
+  /**
+   * Takes the request off every screen it is still on (drivers deciding, and drivers who
+   * countered) and closes the negotiation: any offer still open is closed for good.
+   */
   async withdrawPending(rideId: string, reason: 'TAKEN' | 'CANCELLED' | 'EXPIRED', now = new Date()): Promise<void> {
-    const rows = await this.db
+    const watchers = await this.pendingDrivers(rideId);
+    await this.db
       .update(rideDispatchAttempts)
       .set({ response: 'IGNORED', respondedAt: now })
-      .where(and(eq(rideDispatchAttempts.rideId, rideId), isNull(rideDispatchAttempts.response)))
-      .returning({ driverProfileId: rideDispatchAttempts.driverProfileId });
-    if (rows.length) {
-      this.events.publish('ride.request.withdrawn', { rideId, driverProfileIds: rows.map((r) => r.driverProfileId), reason });
+      .where(and(eq(rideDispatchAttempts.rideId, rideId), isNull(rideDispatchAttempts.response)));
+    await this.db
+      .update(rideOffers)
+      .set({ status: OFFER_END[reason], closedAt: now })
+      .where(and(eq(rideOffers.rideId, rideId), eq(rideOffers.status, 'ACTIVE')));
+    if (watchers.length) {
+      this.events.publish('ride.request.withdrawn', { rideId, driverProfileIds: watchers, reason });
     }
   }
 
@@ -240,12 +249,17 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
     return (row?.n ?? 0) === 0;
   }
 
-  /** Drivers currently looking at the ride (used to tell them it is gone). */
+  /** Drivers who still have the ride on screen: deciding, or waiting on their counter-offer. */
   async pendingDrivers(rideId: string): Promise<string[]> {
     const rows = await this.db
       .select({ id: rideDispatchAttempts.driverProfileId })
       .from(rideDispatchAttempts)
-      .where(and(eq(rideDispatchAttempts.rideId, rideId), isNull(rideDispatchAttempts.response)));
+      .where(
+        and(
+          eq(rideDispatchAttempts.rideId, rideId),
+          or(isNull(rideDispatchAttempts.response), eq(rideDispatchAttempts.response, 'COUNTERED')),
+        ),
+      );
     return rows.map((r) => r.id);
   }
 

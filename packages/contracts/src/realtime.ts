@@ -1,5 +1,5 @@
 import type { AppMode, DriverStatus } from './enums.js';
-import type { RideRequestDto, RideStatus } from './rides.js';
+import type { OfferStatus, RideOfferDto, RideRequestDto, RideStatus } from './rides.js';
 
 /** Envelope for every server → client WebSocket event. Clients dedupe by `id`. */
 export interface RealtimeEnvelope<T extends keyof ServerEvents = keyof ServerEvents> {
@@ -21,6 +21,12 @@ export interface ServerEvents {
   'ride.request.new': RideRequestDto;
   /** Driver Mode: remove this request from the screen. */
   'ride.request.withdrawn': { rideId: string; reason: 'TAKEN' | 'CANCELLED' | 'EXPIRED' | 'DECLINED' };
+  /** Driver Mode: the passenger raised their offer on a request you have on screen. */
+  'ride.request.updated': { rideId: string; offerMinor: number };
+  /** Passenger: a driver proposed a price. */
+  'ride.offer.countered': RideOfferDto;
+  /** Both sides: a counter-offer was accepted, declined, withdrawn, expired or superseded. */
+  'ride.offer.closed': { rideId: string; offerId: string; status: OfferStatus };
   /** Both sides: the ride changed; refetch GET /v1/rides/:id for the full picture. */
   'ride.status_changed': { rideId: string; status: RideStatus; at: string };
   /** Passenger: live position of the assigned driver. */

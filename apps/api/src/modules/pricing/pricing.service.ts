@@ -372,6 +372,8 @@ function ruleColumns(r: PricingRuleInput) {
     dispatchRadiiM: r.dispatchRadiiM,
     ringTimeoutSec: r.ringTimeoutSec,
     maxCandidatesPerRing: r.maxCandidatesPerRing,
+    maxCounterOffersPerDriver: r.maxCounterOffersPerDriver,
+    counterOfferTtlSec: r.counterOfferTtlSec,
     notes: r.notes ?? null,
   };
 }
@@ -419,6 +421,8 @@ function toRuleDto(row: { rule: PricingRuleRow; code: string; minorUnit: number 
     dispatchRadiiM: r.dispatchRadiiM,
     ringTimeoutSec: r.ringTimeoutSec,
     maxCandidatesPerRing: r.maxCandidatesPerRing,
+    maxCounterOffersPerDriver: r.maxCounterOffersPerDriver,
+    counterOfferTtlSec: r.counterOfferTtlSec,
     ...(r.notes ? { notes: r.notes } : {}),
     createdAt: r.createdAt.toISOString(),
     activatedAt: r.activatedAt?.toISOString() ?? null,
