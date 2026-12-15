@@ -1,4 +1,4 @@
-import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
+import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import {
   AdminRole,
@@ -6,7 +6,6 @@ import {
   ErrorCode,
   UserStatus,
 } from '@vrumbora/contracts';
-import type { Redis } from 'ioredis';
 import {
   ADMIN_ROLES_KEY,
   AUTH_KIND_KEY,
@@ -18,13 +17,11 @@ import {
 } from '../../common/auth/auth-context.js';
 import { ADMIN_AUDIENCE, JwtService } from '../../common/auth/jwt.service.js';
 import { AppError } from '../../common/errors/app-error.js';
-import { REDIS } from '../../infrastructure/redis/redis.module.js';
+import { AdminTokenState } from '../admin/index.js';
 import { DriversFacade } from '../drivers/index.js';
 import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
 
-/** Redis key set when an admin account is disabled, making its tokens fail at once. */
-export const adminRevokedKey = (adminId: string) => `admin:revoked:${adminId}`;
 
 /**
  * Global guard: every route requires a valid *user* token unless marked @Public()
@@ -42,7 +39,7 @@ export class AuthGuard implements CanActivate {
     private readonly jwt: JwtService,
     private readonly sessions: SessionService,
     private readonly drivers: DriversFacade,
-    @Inject(REDIS) private readonly redis: Redis,
+    private readonly adminTokens: AdminTokenState,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -97,13 +94,15 @@ export class AuthGuard implements CanActivate {
   }
 
   private async authenticateAdmin(token: string, roles: AdminRole[]): Promise<AdminPrincipal> {
-    let claims: { sub: string; role: AdminRole; sc: string[]; sci: string[] };
+    let claims: { sub: string; role: AdminRole; sc: string[]; sci: string[]; tv?: number };
     try {
       claims = await this.jwt.verify(token, ADMIN_AUDIENCE);
     } catch {
       throw new AppError(ErrorCode.UNAUTHENTICATED);
     }
-    if (await this.redis.exists(adminRevokedKey(claims.sub))) {
+    // A disabled account, or one whose role, scope or credentials changed, loses its old tokens.
+    const state = await this.adminTokens.current(claims.sub);
+    if (!state || !state.active || (claims.tv ?? 0) !== state.version) {
       throw new AppError(ErrorCode.SESSION_REVOKED);
     }
     if (roles.length && claims.role !== AdminRole.SUPER_ADMIN && !roles.includes(claims.role)) {

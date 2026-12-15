@@ -130,3 +130,9 @@ a.button { display: inline-block; padding: 0.5rem 0.9rem; border-radius: 8px; te
 .kpi { min-width: 0; }
 .kpi-value.long { font-size: 1.15rem; overflow-wrap: anywhere; }
 .report-grid .facts dd { white-space: nowrap; }
+.secret-panel { border-color: var(--danger); margin-top: 1rem; }
+.qr-block { margin-top: 1rem; display: grid; gap: 0.5rem; justify-items: start; }
+.scope-fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.75rem; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.rule-card h3 { margin: 0 0 0.75rem; font-size: 1rem; }
+.rule-card h4 { margin: 1.25rem 0 0.5rem; font-size: 0.95rem; }
+.rule-card .rule-grid { align-items: start; }

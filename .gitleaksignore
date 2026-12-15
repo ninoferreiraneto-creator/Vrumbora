@@ -1,0 +1,2 @@
+# False positive: the list of letters allowed in temporary passwords, not a secret (since rewritten in code).
+188f48cde8a3f3147b73b327c4408189abf1d915:apps/api/src/modules/admin/staff.service.ts:generic-api-key:29

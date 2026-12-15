@@ -7,12 +7,12 @@ import { logout } from '../actions';
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   // Authoritative check on every request: an expired or revoked token sends you to login.
   const admin = await getAdmin();
-  if (!admin) redirect('/login');
+  if (!admin) redirect('/login?expired=1');
 
   const can = (roles: string[]) => admin.role === 'SUPER_ADMIN' || roles.includes(admin.role);
   const nav = [
     { href: '/dashboard', label: await t('admin.overview') },
-    { href: '/dashboard/geography', label: await t('admin.geography') },
+    ...(can(['OPS_MANAGER']) ? [{ href: '/dashboard/geography', label: await t('admin.geography') }] : []),
     { href: '/dashboard/drivers', label: await t('admin.drivers') },
     { href: '/dashboard/pricing', label: await t('admin.pricing') },
     { href: '/dashboard/rides', label: await t('admin.rides') },
@@ -24,6 +24,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     ...(can(['OPS_MANAGER', 'FINANCE']) ? [{ href: '/dashboard/promos', label: await t('admin.promos.title') }] : []),
     ...(can(['ANALYST', 'OPS_MANAGER', 'FINANCE']) ? [{ href: '/dashboard/reports', label: await t('admin.reports.title') }] : []),
     ...(can([]) ? [{ href: '/dashboard/audit', label: await t('admin.audit.title') }] : []),
+    ...(can([]) ? [{ href: '/dashboard/staff', label: await t('admin.staff.title') }] : []),
+    ...(can([]) ? [{ href: '/dashboard/review', label: await t('admin.review.title') }] : []),
     // Demo deployments only (DEMO_MODE=true on both the API and this console).
     ...(can([]) && process.env.DEMO_MODE === 'true' ? [{ href: '/dashboard/demo', label: await t('admin.demo.title') }] : []),
   ];
@@ -41,6 +43,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         </nav>
         <div className="sidebar-footer">
           <p className="muted small">{await t('admin.signedInAs', { name: admin.displayName })}</p>
+          <Link href="/dashboard/account" className="small">{await t('admin.account.title')}</Link>
           <form action={logout}>
             <button type="submit" className="secondary">
               {await t('common.logout')}
