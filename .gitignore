@@ -16,3 +16,4 @@ android/
 
 # Demo access sheets (generated passwords): never commit
 *.local.md
+*.local.html
