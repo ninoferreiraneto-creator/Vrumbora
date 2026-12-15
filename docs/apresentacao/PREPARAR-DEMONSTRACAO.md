@@ -1,5 +1,8 @@
 # Preparar o ambiente de demonstração
 
+> **Atalho para um só computador:** o script `node scripts/demo-local.mjs` faz os passos 1 a 5
+> sozinho. Veja [`../TESTAR-NO-TELEMOVEL.md`](../TESTAR-NO-TELEMOVEL.md).
+
 O **modo de demonstração** é uma versão do VRUMBORA com dados fictícios, para mostrar a
 instituições sem precisar de SMS reais. Tem quatro regras de segurança, verificadas pelo próprio
 sistema:
