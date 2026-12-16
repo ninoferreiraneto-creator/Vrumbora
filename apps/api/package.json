@@ -18,7 +18,7 @@
     "demo:seed": "tsx --env-file-if-exists=.env scripts/demo-seed.mts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1187.0",
+    "@aws-sdk/client-s3": "^3.1189.0",
     "@aws-sdk/s3-request-presigner": "^3.1187.0",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
